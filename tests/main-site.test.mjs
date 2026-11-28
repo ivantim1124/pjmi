@@ -41,9 +41,11 @@ test('old section bookmarks redirect home instead of rendering legacy pages', as
   }
 });
 
-test('home remains the two-link minimal launcher', async () => {
+test('home remains the minimal quick launcher', async () => {
   const html = await readFile(new URL('index.html', dist), 'utf8');
   assert.match(html, /比賽專區/);
   assert.match(html, /單字練習/);
+  assert.match(html, /小工具箱/);
+  assert.match(html, /href="https:\/\/tools\.pjmi\.dpdns\.org\/?"/);
   assert.doesNotMatch(html, /site-header|site-footer|社員|href="\/join\//);
 });

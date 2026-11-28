@@ -9,6 +9,7 @@ export const siteConfig = {
   competitionBoardUrl: 'https://competitions.pjmi.dpdns.org/',
   vocabularyPracticeUrl: 'https://englishword.pjmi.dpdns.org/',
   seatingPlannerUrl: 'https://seating.pjmi.dpdns.org/',
+  toolsUrl: 'https://tools.pjmi.dpdns.org/',
 };
 
 export type Member = {

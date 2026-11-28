@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="PJMI 鎮高機研小工具箱：PDF 壓縮、計時器、碼錶、蕃茄鐘、文字計數、存證信函產生器、收據產生器、QR Code 產生器，全部於瀏覽器本機離線運算。" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#283148" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/tools.css" />
+    <title>PJMI 小工具箱 · tools.pjmi.dpdns.org</title>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="nav__inner">
+        <a class="nav__brand" href="/">
+          <span class="nav__brand-badge">PJMI</span>
+          <span>TOOLS</span>
+        </a>
+
+        <button class="searchpill" id="cmdk-trigger" type="button" aria-label="快速切換工具 (⌘K)">
+          <span class="searchpill__left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <span class="searchpill__text">快速切換工具…</span>
+          </span>
+          <span class="searchpill__kbd" aria-hidden="true"><kbd class="kbd">⌘</kbd><kbd class="kbd">K</kbd></span>
+        </button>
+
+        <nav class="nav__right" aria-label="站台連結">
+          <a class="nav__link" href="https://pjmi.dpdns.org/">回到主頁 ↗</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="rail" aria-label="工具目錄">
+        <div class="rail__intro">
+          <h1 class="rail__title">小工具箱</h1>
+          <p class="rail__note">所有檔案、文字、單據皆在瀏覽器本機運算，不上傳任何伺服器。</p>
+        </div>
+
+        <div class="tool-nav" role="tablist" aria-label="工具選單">
+          <button class="tool-tab" type="button" role="tab" id="tab-pdf" data-tool="pdf" aria-selected="true" aria-controls="panel-pdf">
+            <span>PDF 壓縮</span><span class="tool-tab__meta">01</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-timer" data-tool="timer" aria-selected="false" aria-controls="panel-timer">
+            <span>計時器</span><span class="tool-tab__meta">02</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-stopwatch" data-tool="stopwatch" aria-selected="false" aria-controls="panel-stopwatch">
+            <span>碼錶</span><span class="tool-tab__meta">03</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-pomodoro" data-tool="pomodoro" aria-selected="false" aria-controls="panel-pomodoro">
+            <span>蕃茄鐘</span><span class="tool-tab__meta">04</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-text-counter" data-tool="text-counter" aria-selected="false" aria-controls="panel-text-counter">
+            <span>文字計數</span><span class="tool-tab__meta">05</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-legal-letter" data-tool="legal-letter" aria-selected="false" aria-controls="panel-legal-letter">
+            <span>存證信函產生器</span><span class="tool-tab__meta">06</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-receipt" data-tool="receipt" aria-selected="false" aria-controls="panel-receipt">
+            <span>收據產生器</span><span class="tool-tab__meta">07</span>
+          </button>
+          <button class="tool-tab" type="button" role="tab" id="tab-qrcode" data-tool="qrcode" aria-selected="false" aria-controls="panel-qrcode">
+            <span>QR Code 產生器</span><span class="tool-tab__meta">08</span>
+          </button>
+        </div>
+
+        <div class="rail__status">
+          <span class="rail__status-label">LOCAL ENGINE</span>
+          <span>8 項工具皆支援離線本機運算與 A4 列印匯出。</span>
+        </div>
+      </aside>
+
+      <main class="stage" id="main-content">
+        <!-- 01. PDF 壓縮 -->
+        <section class="tool-panel is-active" id="panel-pdf" role="tabpanel" aria-labelledby="tab-pdf">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">PDF 壓縮</h2>
+              <p class="panel-head__desc">直接在瀏覽器逐頁重新渲染與最佳化影像壓縮比，適合掃描檔、講義與含大量圖片的 PDF。</p>
+            </div>
+          </header>
+
+          <div class="surface">
+            <label class="dropzone" id="pdf-dropzone" for="pdf-file">
+              <strong>選擇或拖曳 PDF 檔案到此處</strong>
+              <span class="field__helper">支援單檔最高建議 100 MB；純文字向量檔若原檔已極小，系統會提示比較結果。</span>
+              <input id="pdf-file" type="file" accept="application/pdf,.pdf" />
+            </label>
+
+            <div class="field-grid" style="margin-top: var(--space-md);">
+              <div class="field">
+                <label class="field__label" for="pdf-preset">壓縮強度</label>
+                <select class="select" id="pdf-preset">
+                  <option value="light">輕度壓縮（150 DPI · 高畫質清晰）</option>
+                  <option value="balanced" selected>標準壓縮（115 DPI · 體積與畫質平衡）</option>
+                  <option value="extreme">極限壓縮（82 DPI · 最小檔案體積）</option>
+                </select>
+                <p class="field__helper">調整解析度與 JPEG 品質以控制輸出檔案大小。</p>
+              </div>
+              <div class="field">
+                <span class="field__label">操作</span>
+                <div class="btn-row">
+                  <button class="btn btn--primary" id="pdf-start" type="button" disabled>開始壓縮</button>
+                  <a class="btn btn--dark is-hidden" id="pdf-download" href="#" download>下載壓縮後 PDF</a>
+                </div>
+                <p class="field__helper" id="pdf-file-info">尚未選擇檔案。</p>
+              </div>
+            </div>
+
+            <div class="progress-track is-hidden" id="pdf-progress-track" style="margin-top: var(--space-md);">
+              <div class="progress-fill" id="pdf-progress-fill"></div>
+            </div>
+
+            <div class="status-bar" id="pdf-status" role="status" aria-live="polite" style="margin-top: var(--space-md);">
+              <span>請先選擇一個 PDF 檔案。</span>
+            </div>
+          </div>
+
+          <div class="stats-strip is-hidden" id="pdf-stats">
+            <div class="stat-cell">
+              <span class="stat-cell__label">原始大小</span>
+              <span class="stat-cell__value" id="pdf-orig-size">—</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-cell__label">壓縮後大小</span>
+              <span class="stat-cell__value" id="pdf-new-size">—</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-cell__label">節省比例</span>
+              <span class="stat-cell__value" id="pdf-ratio">—</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-cell__label">總頁數</span>
+              <span class="stat-cell__value" id="pdf-pages">—</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02. 計時器 -->
+        <section class="tool-panel" id="panel-timer" role="tabpanel" aria-labelledby="tab-timer">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">計時器</h2>
+              <p class="panel-head__desc">自訂時、分、秒倒數，時間到自動播放提示音並同步顯示在瀏覽器分頁標題。</p>
+            </div>
+          </header>
+
+          <div class="readout-card">
+            <div class="readout-meta">
+              <span>COUNTDOWN TIMER</span>
+              <span id="timer-state-label">待命中</span>
+            </div>
+            <div class="readout-clock" id="timer-display" aria-live="off">05:00</div>
+            <div class="progress-track">
+              <div class="progress-fill" id="timer-progress"></div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="field-grid field-grid--3">
+              <div class="field">
+                <label class="field__label" for="timer-hours">小時</label>
+                <input class="input" id="timer-hours" type="number" min="0" max="99" value="0" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="timer-minutes">分鐘</label>
+                <input class="input" id="timer-minutes" type="number" min="0" max="59" value="5" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="timer-seconds">秒數</label>
+                <input class="input" id="timer-seconds" type="number" min="0" max="59" value="0" inputmode="numeric" />
+              </div>
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-md);">
+              <button class="btn btn--sm" type="button" data-timer-preset="60">1 分鐘</button>
+              <button class="btn btn--sm" type="button" data-timer-preset="180">3 分鐘</button>
+              <button class="btn btn--sm" type="button" data-timer-preset="300">5 分鐘</button>
+              <button class="btn btn--sm" type="button" data-timer-preset="600">10 分鐘</button>
+              <button class="btn btn--sm" type="button" data-timer-preset="900">15 分鐘</button>
+              <button class="btn btn--sm" type="button" data-timer-preset="1800">30 分鐘</button>
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-md);">
+              <button class="btn btn--primary" id="timer-toggle" type="button">開始倒數</button>
+              <button class="btn" id="timer-reset" type="button">重設</button>
+              <button class="btn" id="timer-test-sound" type="button">測試提示音</button>
+            </div>
+
+            <div class="status-bar" id="timer-status" role="status" aria-live="polite" style="margin-top: var(--space-md);">
+              <span>設定時間後按「開始倒數」。</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03. 碼錶 -->
+        <section class="tool-panel" id="panel-stopwatch" role="tabpanel" aria-labelledby="tab-stopwatch">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">碼錶</h2>
+              <p class="panel-head__desc">毫秒級高精度計時，支援分圈紀錄（Lap）、單圈時間比對，自動標註最快與最慢分圈。</p>
+            </div>
+          </header>
+
+          <div class="readout-card">
+            <div class="readout-meta">
+              <span>PRECISION STOPWATCH</span>
+              <span id="sw-lap-count">0 圈紀錄</span>
+            </div>
+            <div class="readout-clock" id="sw-display">00:00.00</div>
+          </div>
+
+          <div class="surface">
+            <div class="btn-row">
+              <button class="btn btn--primary" id="sw-toggle" type="button">開始計時</button>
+              <button class="btn" id="sw-lap" type="button" disabled>記錄分圈</button>
+              <button class="btn" id="sw-reset" type="button" disabled>歸零</button>
+              <button class="btn" id="sw-copy" type="button" disabled>複製分圈紀錄</button>
+            </div>
+
+            <div class="table-wrap" style="margin-top: var(--space-md);">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">圈數</th>
+                    <th scope="col">單圈時間</th>
+                    <th scope="col">累計時間</th>
+                    <th scope="col">標記</th>
+                  </tr>
+                </thead>
+                <tbody id="sw-laps-body">
+                  <tr>
+                    <td colspan="4">尚無分圈紀錄，啟動碼錶後點選「記錄分圈」。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 04. 蕃茄鐘 -->
+        <section class="tool-panel" id="panel-pomodoro" role="tabpanel" aria-labelledby="tab-pomodoro">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">蕃茄鐘</h2>
+              <p class="panel-head__desc">專注工作 25 分鐘與休息節奏控制，累積完成輪數保存在本機瀏覽器。</p>
+            </div>
+          </header>
+
+          <div class="readout-card">
+            <div class="readout-meta">
+              <span id="pomo-phase-label">專注階段 · FOCUS</span>
+              <span id="pomo-completed-label">已完成 0 個蕃茄鐘</span>
+            </div>
+            <div class="readout-clock" id="pomo-display">25:00</div>
+            <div class="progress-track">
+              <div class="progress-fill" id="pomo-progress"></div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="seg-tabs" role="group" aria-label="蕃茄鐘模式切換">
+              <button class="btn btn--sm" type="button" data-pomo-mode="focus" aria-pressed="true">專注</button>
+              <button class="btn btn--sm" type="button" data-pomo-mode="short" aria-pressed="false">短休息</button>
+              <button class="btn btn--sm" type="button" data-pomo-mode="long" aria-pressed="false">長休息</button>
+            </div>
+
+            <div class="field-grid field-grid--3" style="margin-top: var(--space-md);">
+              <div class="field">
+                <label class="field__label" for="pomo-focus-min">專注（分鐘）</label>
+                <input class="input" id="pomo-focus-min" type="number" min="1" max="120" value="25" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="pomo-short-min">短休息（分鐘）</label>
+                <input class="input" id="pomo-short-min" type="number" min="1" max="60" value="5" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="pomo-long-min">長休息（分鐘）</label>
+                <input class="input" id="pomo-long-min" type="number" min="1" max="60" value="15" />
+              </div>
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-md);">
+              <button class="btn btn--primary" id="pomo-toggle" type="button">開始專注</button>
+              <button class="btn" id="pomo-skip" type="button">切換下一階段</button>
+              <button class="btn" id="pomo-reset" type="button">重設目前階段</button>
+              <button class="btn" id="pomo-clear-count" type="button">清除累積輪數</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05. 文字計數 -->
+        <section class="tool-panel" id="panel-text-counter" role="tabpanel" aria-labelledby="tab-text-counter">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">文字計數</h2>
+              <p class="panel-head__desc">即時統計字元、中文字數、英文單詞、行數、段落與 UTF-8 位元組大小，並提供常用排版清理。</p>
+            </div>
+          </header>
+
+          <div class="stats-strip" aria-live="polite">
+            <div class="stat-cell"><span class="stat-cell__label">總字元數</span><span class="stat-cell__value" id="tc-total">0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">不含空白字元</span><span class="stat-cell__value" id="tc-no-space">0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">中文字數</span><span class="stat-cell__value" id="tc-han">0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">英文單詞</span><span class="stat-cell__value" id="tc-en">0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">數字字元</span><span class="stat-cell__value" id="tc-digits">0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">行數 / 段落</span><span class="stat-cell__value" id="tc-lines">0 / 0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">UTF-8 Bytes</span><span class="stat-cell__value" id="tc-bytes">0</span></div>
+            <div class="stat-cell"><span class="stat-cell__label">預估閱讀</span><span class="stat-cell__value" id="tc-read">0 秒</span></div>
+          </div>
+
+          <div class="surface">
+            <div class="field">
+              <label class="field__label" for="tc-input">輸入或貼上文字</label>
+              <textarea class="textarea" id="tc-input" rows="10" placeholder="貼上報告、文章、程式碼或社群貼文，立即統計所有數據…"></textarea>
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-md);">
+              <button class="btn" id="tc-clean-spaces" type="button">合併多餘空白</button>
+              <button class="btn" id="tc-strip-empty" type="button">移除空行</button>
+              <button class="btn" id="tc-to-half" type="button">全形英數轉半形</button>
+              <button class="btn btn--primary" id="tc-copy" type="button">複製文字</button>
+              <button class="btn btn--danger" id="tc-clear" type="button">清空</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06. 存證信函產生器 -->
+        <section class="tool-panel" id="panel-legal-letter" role="tabpanel" aria-labelledby="tab-legal-letter">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">存證信函產生器</h2>
+              <p class="panel-head__desc">依中華郵政標準每頁 10 列 × 20 格（共 200 格）自動分頁排版，支援內建常用範本與 A4 直接列印／另存 PDF。</p>
+            </div>
+            <div class="btn-row no-print">
+              <button class="btn btn--primary" id="ll-print" type="button">列印 / 另存 PDF</button>
+            </div>
+          </header>
+
+          <div class="surface no-print">
+            <div class="field-grid">
+              <div class="field">
+                <label class="field__label" for="ll-template">套用常用範本</label>
+                <select class="select" id="ll-template">
+                  <option value="loan">催告返還借款</option>
+                  <option value="lease">租約到期／終止催告</option>
+                  <option value="defect">商品瑕疵退換修催告</option>
+                  <option value="blank">空白自訂內文</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ll-date">寄件日期（自動換算民國年）</label>
+                <input class="input" id="ll-date" type="date" />
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="ll-sender-name">寄件人姓名／單位</label>
+                <input class="input" id="ll-sender-name" type="text" value="林志明" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="ll-sender-addr">寄件人詳細地址</label>
+                <input class="input" id="ll-sender-addr" type="text" value="桃園市中壢區環南路範例段 88 號" />
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="ll-recipient-name">收件人姓名／單位</label>
+                <input class="input" id="ll-recipient-name" type="text" value="陳雅婷" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="ll-recipient-addr">收件人詳細地址</label>
+                <input class="input" id="ll-recipient-addr" type="text" value="桃園市平鎮區延平路範例段 16 號 3 樓" />
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="ll-cc-name">副本收件人（選填）</label>
+                <input class="input" id="ll-cc-name" type="text" placeholder="無則留空" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="ll-post-office">交寄郵局名稱（選填）</label>
+                <input class="input" id="ll-post-office" type="text" placeholder="例：中壢郵局" />
+              </div>
+
+              <div class="field field--full">
+                <label class="field__label" for="ll-subject">主旨（選填，將顯示於表頭說明欄）</label>
+                <input class="input" id="ll-subject" type="text" />
+              </div>
+
+              <div class="field field--full">
+                <label class="field__label" for="ll-body">存證信函內文（Enter 換行，自動依 20×10 格分頁）</label>
+                <textarea class="textarea" id="ll-body" rows="6"></textarea>
+                <p class="field__helper" id="ll-stats-note">共 1 頁 · 0 字</p>
+              </div>
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-sm);">
+              <label style="display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; cursor: pointer;">
+                <input id="ll-indent" type="checkbox" checked />
+                <span>每段開頭自動空兩全形格</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="legal-preview-stack" id="ll-preview" aria-label="存證信函即時排版預覽"></div>
+        </section>
+
+        <!-- 07. 收據產生器 -->
+        <section class="tool-panel" id="panel-receipt" role="tabpanel" aria-labelledby="tab-receipt">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">收據產生器</h2>
+              <p class="panel-head__desc">免用統一發票收據與社團／活動收據產生器，自動計算新台幣國字大寫金額，支援單聯或上下雙聯 A4 列印。</p>
+            </div>
+            <div class="btn-row no-print">
+              <button class="btn btn--primary" id="rc-print" type="button">列印 / 另存 PDF</button>
+            </div>
+          </header>
+
+          <div class="surface no-print">
+            <div class="field-grid">
+              <div class="field">
+                <label class="field__label" for="rc-title">收據抬頭</label>
+                <input class="input" id="rc-title" type="text" value="免用統一發票收據" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-no">收據編號</label>
+                <input class="input" id="rc-no" type="text" value="RC-20261128-01" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-date">開立日期</label>
+                <input class="input" id="rc-date" type="date" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-layout">列印聯數</label>
+                <select class="select" id="rc-layout">
+                  <option value="single">單聯（收執聯）</option>
+                  <option value="duplex">雙聯（存根聯 ＋ 收執聯）</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="rc-buyer">買受人 / 繳款人</label>
+                <input class="input" id="rc-buyer" type="text" value="鎮高機器人研究社" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-buyer-tax">買受人統一編號（選填）</label>
+                <input class="input" id="rc-buyer-tax" type="text" placeholder="8 位數字" maxlength="12" />
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="rc-seller">收款單位名稱</label>
+                <input class="input" id="rc-seller" type="text" value="PJMI 鎮高機研社團工作室" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-seller-tax">收款單位統編 / 負責人</label>
+                <input class="input" id="rc-seller-tax" type="text" value="統編：00000000 · 負責人：蘇琦軒" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-seller-contact">地址 / 聯絡電話</label>
+                <input class="input" id="rc-seller-contact" type="text" value="桃園市平鎮區 · 社團辦公室" />
+              </div>
+              <div class="field">
+                <label class="field__label" for="rc-handler">經手人 / 備註</label>
+                <input class="input" id="rc-handler" type="text" value="經手人：吳雨庭" />
+              </div>
+            </div>
+
+            <div class="table-wrap" style="margin-top: var(--space-md);">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">品名 / 項目</th>
+                    <th scope="col">數量</th>
+                    <th scope="col">單價 (NT$)</th>
+                    <th scope="col">備註</th>
+                    <th scope="col">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="rc-items-body"></tbody>
+              </table>
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-sm);">
+              <button class="btn btn--sm" id="rc-add-item" type="button">＋ 新增明細列</button>
+            </div>
+          </div>
+
+          <div class="receipt-preview-stack" id="rc-preview" aria-label="收據即時排版預覽"></div>
+        </section>
+
+        <!-- 08. QR Code 產生器 -->
+        <section class="tool-panel" id="panel-qrcode" role="tabpanel" aria-labelledby="tab-qrcode">
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-head__title">QR Code 產生器</h2>
+              <p class="panel-head__desc">支援網址文字、Wi-Fi 連線、Email 與電話，可即時匯出高解析 PNG 或無損向量 SVG。</p>
+            </div>
+          </header>
+
+          <div class="qr-layout">
+            <div class="surface">
+              <div class="seg-tabs" role="group" aria-label="QR Code 內容類型">
+                <button class="btn btn--sm" type="button" data-qr-mode="text" aria-pressed="true">網址 / 文字</button>
+                <button class="btn btn--sm" type="button" data-qr-mode="wifi" aria-pressed="false">Wi-Fi 連線</button>
+                <button class="btn btn--sm" type="button" data-qr-mode="email" aria-pressed="false">Email</button>
+                <button class="btn btn--sm" type="button" data-qr-mode="phone" aria-pressed="false">電話</button>
+              </div>
+
+              <div id="qr-fields-text" style="margin-top: var(--space-md);">
+                <div class="field">
+                  <label class="field__label" for="qr-text">網址或文字內容</label>
+                  <textarea class="textarea" id="qr-text" rows="4">https://pjmi.dpdns.org/</textarea>
+                </div>
+              </div>
+
+              <div id="qr-fields-wifi" class="field-grid is-hidden" style="margin-top: var(--space-md);">
+                <div class="field">
+                  <label class="field__label" for="qr-wifi-ssid">Wi-Fi 名稱 (SSID)</label>
+                  <input class="input" id="qr-wifi-ssid" type="text" placeholder="PJMI-Lab" />
+                </div>
+                <div class="field">
+                  <label class="field__label" for="qr-wifi-pass">密碼</label>
+                  <input class="input" id="qr-wifi-pass" type="text" placeholder="至少 8 碼" />
+                </div>
+                <div class="field">
+                  <label class="field__label" for="qr-wifi-enc">加密方式</label>
+                  <select class="select" id="qr-wifi-enc">
+                    <option value="WPA" selected>WPA / WPA2 / WPA3</option>
+                    <option value="WEP">WEP</option>
+                    <option value="nopass">無密碼</option>
+                  </select>
+                </div>
+                <div class="field" style="align-self: end;">
+                  <label style="display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; cursor: pointer;">
+                    <input id="qr-wifi-hidden" type="checkbox" />
+                    <span>隱藏網路 (Hidden SSID)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="qr-fields-email" class="field-grid is-hidden" style="margin-top: var(--space-md);">
+                <div class="field">
+                  <label class="field__label" for="qr-email-addr">收件人 Email</label>
+                  <input class="input" id="qr-email-addr" type="email" placeholder="example@pjmi.dpdns.org" />
+                </div>
+                <div class="field">
+                  <label class="field__label" for="qr-email-subj">信件主旨</label>
+                  <input class="input" id="qr-email-subj" type="text" />
+                </div>
+                <div class="field field--full">
+                  <label class="field__label" for="qr-email-body">信件內文（選填）</label>
+                  <textarea class="textarea" id="qr-email-body" rows="3"></textarea>
+                </div>
+              </div>
+
+              <div id="qr-fields-phone" class="is-hidden" style="margin-top: var(--space-md);">
+                <div class="field">
+                  <label class="field__label" for="qr-phone-num">電話號碼</label>
+                  <input class="input" id="qr-phone-num" type="tel" placeholder="0912345678" />
+                </div>
+              </div>
+
+              <div class="field-grid field-grid--3" style="margin-top: var(--space-md);">
+                <div class="field">
+                  <label class="field__label" for="qr-ec">容錯等級</label>
+                  <select class="select" id="qr-ec">
+                    <option value="L">L (7%)</option>
+                    <option value="M" selected>M (15%)</option>
+                    <option value="Q">Q (25%)</option>
+                    <option value="H">H (30%)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="qr-size">輸出尺寸</label>
+                  <select class="select" id="qr-size">
+                    <option value="256">256 × 256 px</option>
+                    <option value="512" selected>512 × 512 px</option>
+                    <option value="1024">1024 × 1024 px</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="qr-margin">邊距留白</label>
+                  <select class="select" id="qr-margin">
+                    <option value="1">窄 (1)</option>
+                    <option value="2" selected>標準 (2)</option>
+                    <option value="4">寬 (4)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-grid" style="margin-top: var(--space-md);">
+                <div class="field">
+                  <label class="field__label" for="qr-fg">前景色</label>
+                  <input class="input" id="qr-fg" type="color" value="#1b2438" />
+                </div>
+                <div class="field">
+                  <label class="field__label" for="qr-bg">背景色</label>
+                  <input class="input" id="qr-bg" type="color" value="#ffffff" />
+                </div>
+              </div>
+            </div>
+
+            <div class="qr-preview-box">
+              <canvas id="qr-canvas" width="280" height="280" aria-label="QR Code 預覽"></canvas>
+              <p class="field__helper" id="qr-payload-preview" style="word-break: break-all; text-align: center;"></p>
+              <div class="btn-row">
+                <button class="btn btn--primary" id="qr-dl-png" type="button">下載 PNG</button>
+                <button class="btn" id="qr-dl-svg" type="button">下載 SVG</button>
+                <button class="btn" id="qr-copy" type="button">複製圖片</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog class="cmdk-dialog" id="cmdk-dialog" aria-label="快速切換工具">
+      <div class="cmdk__head">
+        <input class="cmdk__input" id="cmdk-input" type="search" placeholder="輸入工具名稱或關鍵字（例：pdf、蕃茄、收據、qr）…" autocomplete="off" />
+        <kbd class="kbd">ESC</kbd>
+      </div>
+      <div class="cmdk__list" id="cmdk-list" role="listbox"></div>
+      <div class="cmdk__foot">
+        <span><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> 選擇</span>
+        <span><kbd class="kbd">↵</kbd> 開啟</span>
+        <span><kbd class="kbd">ESC</kbd> 關閉</span>
+      </div>
+    </dialog>
+
+    <footer class="foot-line">
+      <div class="foot-line__inner">
+        <span>PJMI 鎮高機研小工具箱 · 所有運算皆於瀏覽器本機執行，檔案不離開裝置</span>
+        <a class="foot-line__link" href="https://pjmi.dpdns.org/">PJMI 主頁 ↗</a>
+      </div>
+    </footer>
+
+    <script src="/tools.js" defer></script>
+  </body>
+</html>

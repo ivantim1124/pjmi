@@ -15,6 +15,6 @@
     "jsx": "preserve",
     "strict": true
   },
-  "exclude": ["dist", "network-guard"],
+  "exclude": ["dist", "network-guard", "tools-worker"],
   "include": [".astro/types.d.ts", "**/*"]
 }

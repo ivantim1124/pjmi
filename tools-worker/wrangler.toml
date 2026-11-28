@@ -1,0 +1,14 @@
+name = "pjmi-tools"
+main = "src/worker.ts"
+account_id = "e3511bb864fc9d85d5124c1aa28f7ba6"
+compatibility_date = "2026-10-27"
+workers_dev = true
+routes = [{ pattern = "tools.pjmi.dpdns.org", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+BLOCK_NON_TW_SITE = "1"
