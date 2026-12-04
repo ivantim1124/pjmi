@@ -10,6 +10,7 @@ export const siteConfig = {
   vocabularyPracticeUrl: 'https://englishword.pjmi.dpdns.org/',
   seatingPlannerUrl: 'https://seating.pjmi.dpdns.org/',
   toolsUrl: 'https://tools.pjmi.dpdns.org/',
+  schoolUrl: 'https://school.pjmi.dpdns.org/',
 };
 
 export type Member = {
