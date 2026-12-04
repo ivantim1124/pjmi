@@ -11,6 +11,7 @@ export const siteConfig = {
   seatingPlannerUrl: 'https://seating.pjmi.dpdns.org/',
   toolsUrl: 'https://tools.pjmi.dpdns.org/',
   schoolUrl: 'https://school.pjmi.dpdns.org/',
+  fileVaultUrl: 'https://file.pjmi.dpdns.org/',
 };
 
 export type Member = {
