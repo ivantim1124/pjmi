@@ -3,18 +3,19 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { siteConfig } from '../../data/site';
 ---
 <BaseLayout title="招生／加入 PJMI 鎮高機研">
-  <div class="portal-shell">
-    <header class="portal-mast">
-      <a class="portal-brand" href="/" aria-label="PJMI 主頁">
-        <span class="portal-badge">PJMI</span>
-        <span class="portal-brand-name">鎮高機研</span>
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="PJMI 主頁">
+        <span class="brand-mark" aria-hidden="true">PJMI</span>
+        <span class="brand-name">鎮高機研</span>
       </a>
-      <a class="portal-mast-link" href="/">回到主頁</a>
+      <a class="topbar-link" href="/">回到主頁</a>
     </header>
-    <section class="portal-intro" aria-labelledby="join-title">
+    <section class="panel" aria-labelledby="join-title">
+      <p class="eyebrow">加入社團</p>
       <h1 id="join-title">帶著問題來，一起把它做出來。</h1>
       <p>招生系統已準備好；正式資訊以招生系統內容為準。</p>
-      <p class="join-actions">
+      <p class="actions">
         <a class="btn btn--primary" href={siteConfig.recruitmentUrl} target="_blank" rel="noopener noreferrer">開啟招生系統 <span aria-hidden="true">↗</span></a>
       </p>
     </section>

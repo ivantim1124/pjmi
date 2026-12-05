@@ -3,43 +3,68 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import ViewCounter from '../components/ViewCounter.astro';
 import { siteConfig } from '../data/site';
 
+const icons = {
+  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
+  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13',
+  chart: 'M3 3v18h18M8 17v-5M13 17V8M18 17v-3',
+  seats: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  toolbox: 'M3 8h18v12H3zM9 8V5h6v3M3 13h18',
+  link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+};
+
 const services = [
-  { no: '01', title: '比賽專區', desc: '近期科技競賽、科展與活動時程索引，支援狀態篩選。', href: siteConfig.competitionBoardUrl, host: 'competitions.pjmi.dpdns.org' },
-  { no: '02', title: '單字練習', desc: '依段考、課本與雜誌範圍出題，支援拼字、選擇與發音預習。', href: siteConfig.vocabularyPracticeUrl, host: 'englishword.pjmi.dpdns.org' },
-  { no: '03', title: '成績計算室', desc: '段考學分加權平均試算，與第三次段考及格目標分數推算。', href: siteConfig.schoolUrl, host: 'school.pjmi.dpdns.org' },
-  { no: '04', title: '座位安排', desc: '班級名單匯入、隨機排位、指定空位與 A4 座位表／名條列印。', href: siteConfig.seatingPlannerUrl, host: 'seating.pjmi.dpdns.org' },
-  { no: '05', title: '小工具箱', desc: 'PDF 壓縮、計時碼錶、蕃茄鐘、字數統計、存證信函、收據與 QR Code。', href: siteConfig.toolsUrl, host: 'tools.pjmi.dpdns.org' },
-  { no: '06', title: '連結與訊息', desc: '常用連結、影片與文字備忘整理空間。', href: siteConfig.fileVaultUrl, host: 'file.pjmi.dpdns.org' },
+  { title: '比賽專區', desc: '近期科技競賽、科展與活動時程，支援狀態篩選。', href: siteConfig.competitionBoardUrl, host: 'competitions.pjmi.dpdns.org', icon: icons.trophy },
+  { title: '單字練習', desc: '依段考、課本與雜誌範圍出題，支援拼字、選擇與發音預習。', href: siteConfig.vocabularyPracticeUrl, host: 'englishword.pjmi.dpdns.org', icon: icons.book },
+  { title: '成績計算室', desc: '段考學分加權平均試算，與第三次段考及格目標分數推算。', href: siteConfig.schoolUrl, host: 'school.pjmi.dpdns.org', icon: icons.chart },
+  { title: '座位安排', desc: '班級名單匯入、隨機排位、指定空位與 A4 座位表及名條列印。', href: siteConfig.seatingPlannerUrl, host: 'seating.pjmi.dpdns.org', icon: icons.seats },
+  { title: '小工具箱', desc: 'PDF 壓縮、計時碼錶、蕃茄鐘、字數統計、存證信函、收據與 QR Code。', href: siteConfig.toolsUrl, host: 'tools.pjmi.dpdns.org', icon: icons.toolbox },
+  { title: '連結與訊息', desc: '常用連結、影片與文字備忘整理空間。', href: siteConfig.fileVaultUrl, host: 'file.pjmi.dpdns.org', icon: icons.link },
 ];
 ---
 <BaseLayout minimal>
-  <div class="portal-shell">
-    <header class="portal-mast">
-      <a class="portal-brand" href="/" aria-label="PJMI 主頁">
-        <span class="portal-badge">PJMI</span>
-        <span class="portal-brand-name">鎮高機研</span>
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="PJMI 主頁">
+        <span class="brand-mark" aria-hidden="true">PJMI</span>
+        <span class="brand-name">鎮高機研</span>
       </a>
-      <a class="portal-mast-link" href={siteConfig.githubUrl} rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+      <a class="topbar-link" href={siteConfig.githubUrl} rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
     </header>
 
-    <section class="portal-intro" aria-labelledby="portal-title">
-      <h1 id="portal-title">鎮高機研線上工作區</h1>
-      <p>彙整日常學習、班級行政、文件處理與近期賽事的獨立工具站台。</p>
+    <section class="hero" aria-labelledby="portal-title">
+      <p class="eyebrow">PJMI · 平鎮高中機器人研究社</p>
+      <h1 id="portal-title">鎮高機研工作區</h1>
+      <p class="lede">把學習、班級行政、文件處理與近期賽事整理在同一個地方。</p>
     </section>
 
-    <nav class="portal-index" aria-label="PJMI 站台索引">
-      {services.map((item) => (
-        <a class="portal-row" href={item.href}>
-          <span class="portal-row-no">{item.no}</span>
-          <span class="portal-row-title">{item.title}</span>
-          <span class="portal-row-desc">{item.desc}</span>
-          <span class="portal-row-host">{item.host} <span class="portal-row-arrow" aria-hidden="true">↗</span></span>
-        </a>
-      ))}
-    </nav>
+    <section aria-labelledby="services-title">
+      <div class="section-head">
+        <h2 id="services-title" class="section-title">站台</h2>
+        <p class="section-note">共 {services.length} 個入口</p>
+      </div>
+      <ul class="grid">
+        {services.map((item) => (
+          <li>
+            <a class="card" href={item.href}>
+              <span class="card-top">
+                <span class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={item.icon} /></svg>
+                </span>
+                <span class="card-arrow" aria-hidden="true">↗</span>
+              </span>
+              <span>
+                <span class="card-title">{item.title}</span>
+                <span class="card-desc">{item.desc}</span>
+              </span>
+              <span class="card-host">{item.host}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
 
-    <footer class="portal-colophon">
-      <span>PJMI · 平鎮高中機器人研究社</span>
+    <footer class="colophon">
+      <span>© {new Date().getFullYear()} PJMI · 鎮高機研</span>
       <ViewCounter />
     </footer>
   </div>

@@ -3,11 +3,17 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { siteConfig } from '../data/site';
 ---
 <BaseLayout title="找不到頁面／PJMI 鎮高機研" minimal noindex>
-  <div class="portal-shell">
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="PJMI 主頁">
+        <span class="brand-mark" aria-hidden="true">PJMI</span>
+        <span class="brand-name">鎮高機研</span>
+      </a>
+    </header>
     <section class="not-found" aria-labelledby="not-found-title">
       <p class="not-found-code">404 / PJMI</p>
       <h1 id="not-found-title">找不到這個頁面</h1>
-      <p class="not-found-note">請回到主頁，或使用下方的快速入口。</p>
+      <p class="not-found-note">連結可能已經變更，請回到主頁，或直接前往下方的站台。</p>
       <nav class="not-found-actions" aria-label="可用入口">
         <a class="btn btn--primary" href="/">回到主頁</a>
         <a class="btn" href={siteConfig.competitionBoardUrl}>比賽專區 <span aria-hidden="true">↗</span></a>
