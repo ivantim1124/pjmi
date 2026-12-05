@@ -9,7 +9,7 @@ interface Props {
 }
 
 const {
-  title = '比賽看板／PJMI 鎮高機研',
+  title = '比賽專區｜PJMI 鎮高機研',
   description = '整理 PJMI 最近的比賽、展覽與科學活動。',
   noindex = false,
 } = Astro.props;
@@ -19,37 +19,42 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://competition
 <html lang="zh-Hant">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex, nofollow, noarchive" />}
     <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#f5f1ea" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self' https://fonts.gstatic.com; form-action 'self'; frame-src 'none'; img-src 'self' data:; media-src 'none'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; worker-src 'none'; upgrade-insecure-requests" />
     {!noindex && <link rel="canonical" href={canonical} />}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>{title}</title>
   </head>
   <body>
     <header class="board-header">
-      <a class="board-brand" href="https://competitions.pjmi.dpdns.org/" aria-label="PJMI 比賽看板首頁">
-        <span class="board-brand-mark">PJMI</span>
-        <span>鎮高機研／比賽看板</span>
-      </a>
-      <nav class="board-nav" aria-label="比賽看板導覽">
-        <a href="https://competitions.pjmi.dpdns.org/">全部比賽</a>
-        <a href="/admin/">管理介面 <span aria-hidden="true">↗</span></a>
-        <a class="board-nav-home" href="https://pjmi.dpdns.org/">回到主站 <span aria-hidden="true">↗</span></a>
-      </nav>
+      <div class="board-header__inner">
+        <a class="board-brand" href="/" aria-label="PJMI 比賽專區首頁">
+          <span class="board-brand-mark">PJMI</span>
+          <span class="board-brand-name">比賽專區</span>
+        </a>
+        <nav class="board-nav" aria-label="比賽看板導覽">
+          <a class="board-nav__link" href="/">賽事列表</a>
+          <a class="board-nav__link" href="/admin/">管理後台</a>
+          <a class="board-nav-home" href="https://pjmi.dpdns.org/">回到主站 <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
     </header>
-    <main>
+
+    <main class="board-main">
       <slot />
     </main>
+
     <footer class="board-footer">
-      <span>PJMI／鎮高機研</span>
-      <span>MAKE THINGS MOVE</span>
-      <span>比賽看板</span>
-      {!noindex && !Astro.url.pathname.startsWith('/admin') && <ViewCounter />}
+      <div class="board-footer__inner">
+        <span>PJMI · 平鎮高中機器人研究社 · 比賽專區</span>
+        {!noindex && !Astro.url.pathname.startsWith('/admin') && <ViewCounter />}
+      </div>
     </footer>
   </body>
 </html>

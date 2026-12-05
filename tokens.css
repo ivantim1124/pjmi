@@ -1,61 +1,84 @@
-/* Hallmark · genre: playful · macrostructure: Marquee Hero · theme: Hum · nav: N1b · footer: Ft8 */
+/* Hallmark · genre: editorial · design-system: design.md · theme: custom (Editorial Studio) · designed-as-app */
 :root {
-  --color-paper: oklch(97% 0.012 88);
-  --color-paper-2: oklch(94% 0.018 88);
-  --color-paper-3: oklch(90% 0.026 88);
-  --color-ink: oklch(24% 0.045 258);
-  --color-ink-2: oklch(34% 0.04 258);
-  --color-muted: oklch(48% 0.035 258);
-  --color-rule: oklch(76% 0.025 88);
-  --color-rule-strong: oklch(58% 0.04 258);
-  --color-cyan: oklch(75% 0.13 208);
-  --color-lime: oklch(87% 0.16 102);
-  --color-coral: oklch(72% 0.14 32);
-  --color-blue: oklch(61% 0.16 258);
-  --color-accent: var(--color-cyan);
-  --color-accent-ink: oklch(24% 0.045 258);
-  --color-focus: oklch(57% 0.16 258);
-  --color-error: oklch(54% 0.17 25);
-  --color-success: oklch(47% 0.13 150);
-  --color-dark-surface: oklch(22% 0.045 258);
-  --color-dark-ink: oklch(96% 0.012 88);
+  color-scheme: light;
 
-  --font-display: "Space Grotesk", "Noto Sans TC", sans-serif;
-  --font-body: "Noto Sans TC", "Space Grotesk", sans-serif;
-  --font-mono: "Space Mono", "SFMono-Regular", monospace;
+  --color-paper: oklch(96.8% 0.011 78);
+  --color-paper-2: oklch(94.2% 0.014 78);
+  --color-paper-3: oklch(90.8% 0.018 76);
+  --color-surface: oklch(98.6% 0.006 80);
 
+  --color-ink: oklch(19% 0.014 62);
+  --color-ink-2: oklch(32% 0.014 62);
+  --color-muted: oklch(46% 0.013 64);
+  --color-rule: oklch(84% 0.015 76);
+  --color-rule-strong: oklch(68% 0.018 72);
+
+  --color-accent: oklch(52% 0.165 34);
+  --color-accent-hover: oklch(45% 0.165 34);
+  --color-accent-soft: oklch(93.5% 0.028 38);
+  --color-accent-ink: oklch(98.5% 0.006 78);
+  --color-focus: oklch(50% 0.185 34);
+
+  --color-success: oklch(45% 0.125 152);
+  --color-success-soft: oklch(94% 0.026 152);
+  --color-warning: oklch(50% 0.13 72);
+  --color-warning-soft: oklch(94.5% 0.032 76);
+  --color-error: oklch(49% 0.175 26);
+  --color-error-soft: oklch(94.5% 0.026 26);
+
+  --color-ink-surface: oklch(21% 0.014 62);
+  --color-ink-surface-2: oklch(27% 0.014 62);
+  --color-ink-on-dark: oklch(96% 0.01 78);
+  --color-muted-on-dark: oklch(75% 0.012 76);
+
+  --color-print-paper: oklch(100% 0 0);
+  --color-print-ink: oklch(16% 0.01 62);
+  --color-print-muted: oklch(44% 0.01 62);
+  --color-print-line: oklch(36% 0.01 62);
+  --color-print-fill: oklch(94% 0.015 78);
+  --color-print-stamp: oklch(49% 0.175 26);
+
+  --font-display: "Newsreader", "Noto Sans TC", Georgia, serif;
+  --font-body: "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --space-3xs: 0.125rem;
   --space-2xs: 0.25rem;
   --space-xs: 0.5rem;
   --space-sm: 0.75rem;
   --space-md: 1rem;
   --space-lg: 1.5rem;
-  --space-xl: 2rem;
-  --space-2xl: 3rem;
-  --space-3xl: 4rem;
-  --space-4xl: 6rem;
-  --space-5xl: 8rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
-  --text-md: 1.25rem;
-  --text-lg: 1.5625rem;
-  --text-xl: 1.953rem;
-  --text-2xl: 2.441rem;
-  --text-3xl: 3.052rem;
-  --text-display: clamp(3.25rem, 10vw, 7rem);
-  --text-display-s: clamp(2.75rem, 8vw, 5.25rem);
+  --text-md: 1.125rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.25rem;
+  --text-display: clamp(2rem, 4.2vw, 3.25rem);
 
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.64, 0, 0.78, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-fast: 160ms;
-  --dur-base: 240ms;
-  --dur-slow: 600ms;
-  --rule-thin: 1px;
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --dur-long: 360ms;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --banner-height: 60px;
 }

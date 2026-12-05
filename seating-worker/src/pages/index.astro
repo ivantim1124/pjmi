@@ -4,16 +4,13 @@ import '../styles/seating.css';
 ---
 
 <SeatingLayout
-  title="座位安排"
+  title="座位安排｜PJMI"
   description="匯入班級名單、隨機安排座位，並列印座位名條。"
 >
   <div class="seating-shell">
     <section class="seating-panel roster-panel" aria-labelledby="roster-title">
       <div class="seating-panel-heading">
-        <div>
-          <p class="eyebrow">01 / ROSTER</p>
-          <h2 id="roster-title">班級名單</h2>
-        </div>
+        <h1 id="roster-title">班級名單</h1>
         <span class="roster-count" id="roster-count">尚未載入</span>
       </div>
 
@@ -45,10 +42,7 @@ import '../styles/seating.css';
 
     <section class="seating-panel planner-panel" aria-labelledby="planner-title">
       <div class="seating-panel-heading planner-heading">
-        <div>
-          <p class="eyebrow">02 / ARRANGEMENT</p>
-          <h2 id="planner-title">座位表</h2>
-        </div>
+        <h2 id="planner-title">座位表</h2>
         <span class="arrangement-count" id="arrangement-count">0 / 36 位</span>
       </div>
 
@@ -69,14 +63,14 @@ import '../styles/seating.css';
       <div class="planner-actions">
         <button class="board-button board-button--dark" id="randomize-seats" type="button" disabled>隨機安排 <span aria-hidden="true">⤨</span></button>
         <button class="board-button board-button--quiet" id="clear-seats" type="button">清空座位</button>
-        <button class="board-button board-button--quiet" id="print-chart" type="button" disabled>完成並列印座位表 <span aria-hidden="true">↗</span></button>
+        <button class="board-button board-button--quiet" id="print-chart" type="button" disabled>列印座位表 <span aria-hidden="true">↗</span></button>
         <button class="board-button board-button--primary" id="get-labels" type="button" disabled>取得名條 <span aria-hidden="true">↗</span></button>
       </div>
       <p class="assignment-note" id="assignment-note" role="status">先登入並匯入名單，再點選座位指定座號。</p>
 
       <div class="seat-map-editor-layout">
         <div class="seat-map-column">
-          <div class="stage-marker"><span>FRONT / 前方</span><strong>講台</strong></div>
+          <div class="stage-marker"><span>講台 · 前方視角</span><strong>FRONT</strong></div>
           <div class="seat-grid-viewport" aria-label="座位表，可左右滑動查看">
             <div class="seat-grid seat-grid--cols-6" id="seat-grid" aria-live="polite"></div>
           </div>
@@ -84,7 +78,7 @@ import '../styles/seating.css';
 
         <section class="seat-editor" id="seat-editor" aria-labelledby="seat-editor-title">
           <div class="seat-editor-heading">
-            <div><p class="eyebrow">ADJUST / SWAP</p><h3 id="seat-editor-title">調整座位</h3></div>
+            <h3 id="seat-editor-title">調整座位</h3>
             <span id="selected-seat-label">尚未選擇座位</span>
           </div>
           <p id="seat-editor-hint" class="seat-editor-hint">點選座位後，可直接輸入座號，或指定為無人座位。</p>
@@ -106,7 +100,6 @@ import '../styles/seating.css';
 
   <dialog id="password-dialog" class="password-dialog" aria-labelledby="password-title">
     <form id="password-form">
-      <p class="eyebrow">PASSWORD / VERIFY</p>
       <h2 id="password-title">管理者登入</h2>
       <p id="password-description">輸入管理密碼以載入受保護的班級名單。</p>
       <label for="password-input">管理密碼</label>

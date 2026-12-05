@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="計算段考加權平均，規劃第三次段考及格分數。" />
+    <meta name="theme-color" content="#f5f1ea" />
+    <title>成績計算室｜PJMI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="top-bar">
+      <div class="top-bar__inner">
+        <a class="brand" href="/">
+          <span class="brand__badge">PJMI</span>
+          <span class="brand__name">成績計算室</span>
+        </a>
+        <a class="top-bar__link" href="https://pjmi.dpdns.org/">回到主頁 <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="page-head" aria-labelledby="page-title">
+        <h1 id="page-title">段考加權與目標試算</h1>
+        <p class="page-head__desc">輸入已考科目即時計算加權平均，或依前兩次段考推算第三次段考達標門檻。所有分數僅在瀏覽器本機計算。</p>
+      </section>
+
+      <div class="workbench-grid">
+        <section class="sheet" aria-labelledby="average-title">
+          <div class="sheet__head">
+            <h2 id="average-title">段考加權平均</h2>
+            <p>輸入有考的科目，沒考的留白即可。</p>
+          </div>
+
+          <div class="ledger-readout" aria-live="polite">
+            <div class="ledger-readout__main">
+              <span class="ledger-readout__label">加權平均</span>
+              <strong class="ledger-readout__value" id="average">—</strong>
+            </div>
+            <div class="result-detail" id="average-detail">輸入成績後自動計算</div>
+          </div>
+
+          <div id="subjects" class="subjects"></div>
+          <p class="footnote">各科成績 × 學分相加，再除以已輸入科目的總學分。</p>
+        </section>
+
+        <section class="sheet" aria-labelledby="target-title">
+          <div class="sheet__head">
+            <h2 id="target-title">第三次段考目標</h2>
+            <p>看看平時成績和三段分數的關係。</p>
+          </div>
+
+          <div class="fields">
+            <label>
+              <span>第一次段考 <small>20%</small></span>
+              <input id="first" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="請輸入分數" />
+            </label>
+            <label>
+              <span>第二次段考 <small>20%</small></span>
+              <input id="second" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="請輸入分數" />
+            </label>
+            <label>
+              <span>平時成績 <small>30% · 選填</small></span>
+              <input id="regular" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="留白查看對照" />
+            </label>
+            <label>
+              <span>及格門檻 <small>預設 60 分</small></span>
+              <input id="passing" type="number" min="0" max="100" step="any" inputmode="decimal" value="60" />
+            </label>
+          </div>
+
+          <div class="target-result" aria-live="polite">
+            <span class="target-result__label">第三次段考需要</span>
+            <strong class="target-result__value" id="needed">—</strong>
+            <p class="target-result__detail" id="needed-detail">先輸入前兩次段考成績</p>
+          </div>
+
+          <div class="table-head">
+            <h3>平時成績對照</h3>
+            <span>第三次段考占 30%</span>
+          </div>
+          <div id="relationship" class="relationship">
+            <p class="placeholder">輸入前兩次成績後，顯示分數對照表。</p>
+          </div>
+          <p class="footnote">總成績 = 一段 × 20% + 二段 × 20% + 三段 × 30% + 平時 × 30%。對照表向上取至小數第二位，確保達到門檻。</p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="foot-line">
+      <div class="foot-line__inner">
+        <span>PJMI · 成績計算室</span>
+        <span>本機瀏覽器即時運算，不儲存或上傳任何成績資料</span>
+      </div>
+    </footer>
+  </body>
+</html>

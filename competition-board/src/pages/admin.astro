@@ -2,32 +2,30 @@
 import BoardLayout from '../layouts/BoardLayout.astro';
 import SheetsConnection from '../../../src/components/SheetsConnection.astro';
 ---
-<BoardLayout title="管理介面／PJMI 比賽看板" description="">
-  <section class="admin-hero">
-    <div>
-      <p class="eyebrow">ADMIN / CONTROL ROOM</p>
-      <h1>管理最近比賽</h1>
-    </div>
+<BoardLayout title="管理後台｜PJMI 比賽專區" description="" noindex>
+  <section class="admin-head" aria-labelledby="admin-page-title">
+    <h1 id="admin-page-title">比賽專區管理後台</h1>
+    <p>新增、編輯或封存公開看板上的賽事與活動資訊。</p>
   </section>
 
   <section class="login-panel" id="login-panel" aria-labelledby="login-title">
-    <div>
-      <p class="eyebrow">PASSWORD / LOGIN</p>
+    <div class="login-panel__copy">
       <h2 id="login-title">管理者登入</h2>
+      <p>輸入管理密碼以驗證權限並管理公開賽事資料。</p>
     </div>
     <form id="login-form">
       <label>管理密碼<input id="admin-password" type="password" autocomplete="current-password" maxlength="256" required /></label>
-      <div class="form-actions"><button class="board-button board-button--primary" type="submit">登入管理介面 <span aria-hidden="true">→</span></button><span id="login-message" role="status"></span></div>
+      <div class="form-actions">
+        <button class="board-button board-button--primary" type="submit">登入管理介面 <span aria-hidden="true">→</span></button>
+        <span id="login-message" role="status"></span>
+      </div>
     </form>
   </section>
 
   <section class="admin-shell is-hidden" id="admin-shell" aria-labelledby="admin-form-title">
     <div class="admin-form-card">
       <div class="section-intro section-intro--compact">
-        <div>
-          <p class="eyebrow">ADD / EDIT</p>
-          <h2 id="admin-form-title">新增比賽</h2>
-        </div>
+        <h2 id="admin-form-title">新增比賽</h2>
         <button class="text-button is-hidden" id="cancel-edit" type="button">取消編輯</button>
       </div>
       <form id="competition-form">
@@ -42,18 +40,21 @@ import SheetsConnection from '../../../src/components/SheetsConnection.astro';
           <label>地點<input id="location" name="location" maxlength="80" placeholder="例如：桃園／線上" /></label>
         </div>
         <label>活動連結（選填）<input id="link" name="link" type="url" maxlength="500" placeholder="https://…" /></label>
-        <label class="checkbox-label"><input id="featured" name="featured" type="checkbox" /> 標記為看板重點</label>
-        <div class="form-actions"><button class="board-button board-button--primary" type="submit" id="submit-button">新增比賽 <span aria-hidden="true">→</span></button><span id="form-message" role="status"></span></div>
+        <label class="checkbox-label"><input id="featured" name="featured" type="checkbox" /> <span>標記為看板重點</span></label>
+        <div class="form-actions">
+          <button class="board-button board-button--primary" type="submit" id="submit-button">新增比賽 <span aria-hidden="true">→</span></button>
+          <span id="form-message" role="status"></span>
+        </div>
       </form>
     </div>
 
     <div class="admin-list-card">
       <div class="section-intro section-intro--compact">
-        <div>
-          <p class="eyebrow">MANAGE / BOARD</p>
-          <h2>已建立項目</h2>
+        <h2>已建立項目</h2>
+        <div class="admin-list-actions">
+          <span class="record-count" id="record-count">0 筆</span>
+          <button class="text-button" id="logout-button" type="button">登出</button>
         </div>
-        <div class="admin-list-actions"><span class="record-count" id="record-count">0 筆</span><button class="text-button" id="logout-button" type="button">登出</button></div>
       </div>
       <div class="admin-list" id="admin-list" aria-live="polite"><div class="board-loading">正在讀取管理資料……</div></div>
     </div>
@@ -96,16 +97,6 @@ import SheetsConnection from '../../../src/components/SheetsConnection.astro';
       featured: document.querySelector<HTMLInputElement>('#featured'),
     };
     let competitions: Competition[] = [];
-    let authChannel: BroadcastChannel | null = null;
-    try {
-      authChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('pjmi-admin-auth');
-    } catch {
-      authChannel = null;
-    }
-    const broadcastAuthChange = (action: 'login' | 'logout') => {
-      try { authChannel?.postMessage({ action }); } catch { /* Focus checks remain as a fallback. */ }
-    };
-    let sessionSyncPromise: Promise<void> | null = null;
 
     const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
@@ -152,8 +143,6 @@ import SheetsConnection from '../../../src/components/SheetsConnection.astro';
       try {
         const response = await fetch('/api/admin/competitions', { credentials: 'same-origin' });
         if (response.status === 401 || response.status === 403) {
-          competitions = [];
-          render();
           showLogin();
           setLoginMessage('請輸入管理密碼。', 'message-error');
           return;
@@ -204,27 +193,19 @@ import SheetsConnection from '../../../src/components/SheetsConnection.astro';
         });
         if (!response.ok) {
           if (password) password.value = '';
-          const body = await response.json().catch(() => ({})) as { error?: string };
           if (response.status === 429) {
             const seconds = Number(response.headers.get('retry-after') || 1800);
             setLoginMessage(`嘗試次數過多，請約 ${Math.max(1, Math.ceil(seconds / 60))} 分鐘後再試。`, 'message-error');
-          } else if (response.status === 401) {
-            setLoginMessage('密碼錯誤，請檢查後再試。', 'message-error');
-          } else if (response.status === 403) {
-            setLoginMessage(body.error || '登入請求遭網站安全檢查拒絕，請重新載入後再試。', 'message-error');
           } else if (response.status === 503) {
-            setLoginMessage(body.error === 'Admin login protection is not configured'
-              ? '管理登入防護尚未設定完成。'
-              : '登入服務暫時無法使用，請稍後再試。', 'message-error');
+            setLoginMessage('管理登入防護尚未設定完成。', 'message-error');
           } else {
-            setLoginMessage(body.error || `登入服務回應異常（${response.status}），請稍後再試。`, 'message-error');
+            setLoginMessage('密碼錯誤。', 'message-error');
           }
           return;
         }
         if (password) password.value = '';
         setLoginMessage('');
         showDashboard();
-        broadcastAuthChange('login');
         await load();
       } catch {
         setLoginMessage('目前無法連線，請稍後再試。', 'message-error');
@@ -263,20 +244,9 @@ import SheetsConnection from '../../../src/components/SheetsConnection.astro';
 
     cancel?.addEventListener('click', resetForm);
     logout?.addEventListener('click', async () => {
-      try {
-        const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-        if (!response.ok) {
-          setMessage('伺服器未確認登出；目前登入狀態仍保留，請確認網路後重試。', 'message-error');
-          return;
-        }
-        competitions = [];
-        render();
-        showLogin();
-        setLoginMessage('已登出。', 'message-success');
-        broadcastAuthChange('logout');
-      } catch {
-        setMessage('登出請求失敗；目前登入狀態仍保留，請確認網路後重試。', 'message-error');
-      }
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      showLogin();
+      setLoginMessage('已登出。', 'message-success');
     });
 
     list?.addEventListener('click', async (event) => {
@@ -299,50 +269,17 @@ import SheetsConnection from '../../../src/components/SheetsConnection.astro';
       }
     });
 
-    const synchronizeSession = () => {
-      if (sessionSyncPromise) return sessionSyncPromise;
-      sessionSyncPromise = (async () => {
-        const response = await fetch('/api/auth/session', {
-          credentials: 'same-origin',
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('Session check failed');
-        const result = await response.json() as { authenticated?: boolean };
-        if (result.authenticated) {
-          const needsLoad = shell?.classList.contains('is-hidden') || false;
-          showDashboard();
-          if (needsLoad) await load();
-        } else {
-          const wasVisible = !shell?.classList.contains('is-hidden');
-          competitions = [];
-          render();
-          showLogin();
-          if (wasVisible) setLoginMessage('登入狀態已變更，請重新登入。', 'message-error');
-        }
-      })().finally(() => {
-        sessionSyncPromise = null;
-      });
-      return sessionSyncPromise;
-    };
-
-    const reportSessionCheckFailure = () => {
-      const dashboardVisible = !shell?.classList.contains('is-hidden');
-      if (dashboardVisible) {
-        setMessage('目前無法確認登入狀態，保留目前畫面；請檢查連線後再試。', 'message-error');
+    const checkSession = async () => {
+      const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
+      const result = await response.json() as { authenticated?: boolean };
+      if (result.authenticated) {
+        showDashboard();
+        await load();
       } else {
-        setLoginMessage('目前無法確認登入狀態，請檢查連線後再試。', 'message-error');
+        showLogin();
       }
     };
 
-    const refreshSessionWhenVisible = () => {
-      if (document.visibilityState === 'visible') void synchronizeSession().catch(reportSessionCheckFailure);
-    };
-    authChannel?.addEventListener('message', () => {
-      void synchronizeSession().catch(reportSessionCheckFailure);
-    });
-    window.addEventListener('focus', refreshSessionWhenVisible);
-    window.addEventListener('pageshow', refreshSessionWhenVisible);
-    document.addEventListener('visibilitychange', refreshSessionWhenVisible);
-    void synchronizeSession().catch(reportSessionCheckFailure);
+    checkSession().catch(() => showLogin());
   </script>
 </BoardLayout>

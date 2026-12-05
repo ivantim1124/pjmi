@@ -2,31 +2,45 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ViewCounter from '../components/ViewCounter.astro';
 import { siteConfig } from '../data/site';
+
+const services = [
+  { no: '01', title: '比賽專區', desc: '近期科技競賽、科展與活動時程索引，支援狀態篩選。', href: siteConfig.competitionBoardUrl, host: 'competitions.pjmi.dpdns.org' },
+  { no: '02', title: '單字練習', desc: '依段考、課本與雜誌範圍出題，支援拼字、選擇與發音預習。', href: siteConfig.vocabularyPracticeUrl, host: 'englishword.pjmi.dpdns.org' },
+  { no: '03', title: '成績計算室', desc: '段考學分加權平均試算，與第三次段考及格目標分數推算。', href: siteConfig.schoolUrl, host: 'school.pjmi.dpdns.org' },
+  { no: '04', title: '座位安排', desc: '班級名單匯入、隨機排位、指定空位與 A4 座位表／名條列印。', href: siteConfig.seatingPlannerUrl, host: 'seating.pjmi.dpdns.org' },
+  { no: '05', title: '小工具箱', desc: 'PDF 壓縮、計時碼錶、蕃茄鐘、字數統計、存證信函、收據與 QR Code。', href: siteConfig.toolsUrl, host: 'tools.pjmi.dpdns.org' },
+  { no: '06', title: '連結與訊息', desc: '常用連結、影片與文字備忘整理空間。', href: siteConfig.fileVaultUrl, host: 'file.pjmi.dpdns.org' },
+];
 ---
 <BaseLayout minimal>
-  <section class="home-minimal" aria-label="PJMI 快速入口">
-    <a class="home-minimal__link" href={siteConfig.competitionBoardUrl}>
-      比賽專區 <span aria-hidden="true">↗</span>
-    </a>
-    <a class="home-minimal__link home-minimal__link--blue" href={siteConfig.vocabularyPracticeUrl}>
-      單字練習 <span aria-hidden="true">↗</span>
-    </a>
-    <a class="home-minimal__link home-minimal__link--lime" href={siteConfig.seatingPlannerUrl}>
-      座位安排 <span aria-hidden="true">↗</span>
-    </a>
-    <a class="home-minimal__link home-minimal__link--coral" href={siteConfig.toolsUrl}>
-      小工具箱 <span aria-hidden="true">↗</span>
-    </a>
-    <a class="home-minimal__link home-minimal__link--lime" href={siteConfig.schoolUrl}>
-      成績計算室 <span aria-hidden="true">↗</span>
-    </a>
-    <a class="home-minimal__link home-minimal__link--blue" href={siteConfig.fileVaultUrl}>
-      連結與訊息 <span aria-hidden="true">↗</span>
-    </a>
-  </section>
-  <div class="home-view-count"><ViewCounter /></div>
-</BaseLayout>
+  <div class="portal-shell">
+    <header class="portal-mast">
+      <a class="portal-brand" href="/" aria-label="PJMI 主頁">
+        <span class="portal-badge">PJMI</span>
+        <span class="portal-brand-name">鎮高機研</span>
+      </a>
+      <a class="portal-mast-link" href={siteConfig.githubUrl} rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </header>
 
-<style>
-  .home-view-count { margin-top: -3rem; padding: 0 1rem 1rem; text-align: center; color: var(--color-muted); font-size: var(--text-sm); }
-</style>
+    <section class="portal-intro" aria-labelledby="portal-title">
+      <h1 id="portal-title">鎮高機研線上工作區</h1>
+      <p>彙整日常學習、班級行政、文件處理與近期賽事的獨立工具站台。</p>
+    </section>
+
+    <nav class="portal-index" aria-label="PJMI 站台索引">
+      {services.map((item) => (
+        <a class="portal-row" href={item.href}>
+          <span class="portal-row-no">{item.no}</span>
+          <span class="portal-row-title">{item.title}</span>
+          <span class="portal-row-desc">{item.desc}</span>
+          <span class="portal-row-host">{item.host} <span class="portal-row-arrow" aria-hidden="true">↗</span></span>
+        </a>
+      ))}
+    </nav>
+
+    <footer class="portal-colophon">
+      <span>PJMI · 平鎮高中機器人研究社</span>
+      <ViewCounter />
+    </footer>
+  </div>
+</BaseLayout>

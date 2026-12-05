@@ -1,32 +1,157 @@
 :root {
   color-scheme: light;
-  font-family: Arial, "Noto Sans TC", sans-serif;
-  color: #10212b;
-  background: #fff;
+  --color-paper: oklch(96.8% 0.011 78);
+  --color-surface: oklch(98.6% 0.006 80);
+  --color-ink: oklch(19% 0.014 62);
+  --color-muted: oklch(46% 0.013 64);
+  --color-rule: oklch(78% 0.015 76);
+  --color-accent: oklch(52% 0.165 34);
+  --color-focus: oklch(50% 0.185 34);
+  --color-print-paper: oklch(100% 0 0);
+  --color-print-ink: oklch(16% 0.01 62);
+  --color-print-muted: oklch(44% 0.01 62);
+  --color-print-line: oklch(68% 0.012 72);
+  --font-body: "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background: var(--color-paper);
   font-synthesis: none;
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; padding: 1.25rem; }
-.print-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 auto 1.25rem; max-width: 1100px; }
-.print-toolbar div { display: flex; flex-direction: column; gap: .2rem; }
-.print-toolbar strong { font-size: 1.1rem; }
-.print-toolbar span { color: #5d6f78; font-size: .8rem; }
-.print-toolbar button { min-height: 2.8rem; padding: .7rem 1rem; border: 1px solid #10212b; background: #10212b; color: #fff; cursor: pointer; font: inherit; font-weight: 700; }
-.label-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; max-width: 1100px; margin: 0 auto; }
-.name-label { min-width: 0; min-height: 46mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; padding: 4mm; border: 1px dashed #93a39b; text-align: center; break-inside: avoid; overflow-wrap: anywhere; }
-.name-label strong { font-size: 23pt; line-height: 1.2; }
-.label-place, .label-seat { color: #5d6f78; font-size: 9pt; }
-.label-place { font-weight: 700; }
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 1.5rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.print-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 auto 1.5rem;
+  max-width: 1100px;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.print-toolbar div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.print-toolbar strong {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.print-toolbar span {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.print-toolbar button {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border: 1px solid var(--color-ink);
+  border-radius: 4px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.print-toolbar button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.label-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4mm;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.name-label {
+  min-width: 0;
+  min-height: 46mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2mm;
+  padding: 4mm;
+  border: 1px dashed var(--color-rule);
+  background: var(--color-surface);
+  text-align: center;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+
+.name-label strong {
+  font-size: 23pt;
+  line-height: 1.2;
+}
+
+.label-place,
+.label-seat {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 9pt;
+}
+
+.label-place {
+  font-weight: 700;
+  color: var(--color-accent);
+}
 
 @media (max-width: 650px) {
-  .label-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .label-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media print {
-  @page { size: A4; margin: 10mm; }
-  body { padding: 0; }
-  .print-toolbar { display: none; }
-  .label-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3mm; max-width: none; }
-  .name-label { min-height: 47mm; border-color: #aeb9b5; }
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  body {
+    padding: 0;
+    background: var(--color-print-paper);
+    color: var(--color-print-ink);
+  }
+
+  .print-toolbar {
+    display: none;
+  }
+
+  .label-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3mm;
+    max-width: none;
+  }
+
+  .name-label {
+    min-height: 47mm;
+    border-color: var(--color-print-line);
+    background: var(--color-print-paper);
+  }
+
+  .label-place,
+  .label-seat {
+    color: var(--color-print-muted);
+  }
 }

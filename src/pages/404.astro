@@ -3,15 +3,17 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { siteConfig } from '../data/site';
 ---
 <BaseLayout title="找不到頁面／PJMI 鎮高機研" minimal noindex>
-  <section class="not-found container" aria-labelledby="not-found-title">
-    <p class="eyebrow">404 / PJMI</p>
-    <h1 id="not-found-title">找不到這個頁面</h1>
-    <p>請回到主頁，或使用下方的快速入口。</p>
-    <nav class="hero-actions" aria-label="可用入口">
-      <a class="button button--primary" href="/">回到主頁</a>
-      <a class="button button--quiet" href={siteConfig.competitionBoardUrl}>比賽專區 <span aria-hidden="true">↗</span></a>
-      <a class="button button--quiet" href={siteConfig.vocabularyPracticeUrl}>單字練習 <span aria-hidden="true">↗</span></a>
-      <a class="button button--quiet" href={siteConfig.toolsUrl}>小工具箱 <span aria-hidden="true">↗</span></a>
-    </nav>
-  </section>
+  <div class="portal-shell">
+    <section class="not-found" aria-labelledby="not-found-title">
+      <p class="not-found-code">404 / PJMI</p>
+      <h1 id="not-found-title">找不到這個頁面</h1>
+      <p class="not-found-note">請回到主頁，或使用下方的快速入口。</p>
+      <nav class="not-found-actions" aria-label="可用入口">
+        <a class="btn btn--primary" href="/">回到主頁</a>
+        <a class="btn" href={siteConfig.competitionBoardUrl}>比賽專區 <span aria-hidden="true">↗</span></a>
+        <a class="btn" href={siteConfig.vocabularyPracticeUrl}>單字練習 <span aria-hidden="true">↗</span></a>
+        <a class="btn" href={siteConfig.toolsUrl}>小工具箱 <span aria-hidden="true">↗</span></a>
+      </nav>
+    </section>
+  </div>
 </BaseLayout>

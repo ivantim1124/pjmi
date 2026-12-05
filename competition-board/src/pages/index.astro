@@ -5,44 +5,29 @@ import { previewCompetitions } from '../data/competitions';
 const previewJson = JSON.stringify(previewCompetitions);
 ---
 <BoardLayout>
-  <section class="board-hero">
-    <div class="board-hero-copy">
-      <p class="eyebrow">PJMI / COMPETITION BOARD</p>
-      <h1>最近比賽，<span>一起掌握。</span></h1>
-      <div class="board-hero-meta">
-        <span class="signal-dot"></span>
-        <span>LIVE DATA / CLOUDFLARE D1</span>
-      </div>
+  <section class="board-head" aria-labelledby="board-title">
+    <div class="board-head__copy">
+      <h1 id="board-title">近期競賽與科學活動</h1>
+      <p>整理平鎮高中機研社近期參與的機器人賽事、科展與重要時程。</p>
     </div>
-    <div class="board-hero-orbit" aria-hidden="true">
-      <span class="orbit orbit--one"></span>
-      <span class="orbit orbit--two"></span>
-      <span class="orbit orbit--three"></span>
-      <span class="orbit-core">PJMI</span>
+
+    <div class="filter-bar" role="group" aria-label="篩選比賽狀態">
+      <button class="filter-button is-active" type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button class="filter-button" type="button" data-filter="upcoming" aria-pressed="false">即將開始</button>
+      <button class="filter-button" type="button" data-filter="completed" aria-pressed="false">已完成</button>
     </div>
   </section>
 
-  <section class="board-section" aria-labelledby="board-title">
-    <div class="section-intro">
-      <div>
-        <p class="eyebrow">CURRENT / NEXT</p>
-        <h2 id="board-title">比賽與活動索引</h2>
-      </div>
-    </div>
-    <div class="filter-bar" role="group" aria-label="篩選比賽狀態">
-      <button class="filter-button is-active" type="button" data-filter="all">全部</button>
-      <button class="filter-button" type="button" data-filter="upcoming">即將開始</button>
-      <button class="filter-button" type="button" data-filter="completed">已完成</button>
-    </div>
+  <section class="board-section" aria-label="比賽與活動索引">
     <div class="competition-grid" id="competition-grid" aria-live="polite" data-preview={previewJson}>
       <div class="board-loading">正在連線到 PJMI 看板……</div>
     </div>
   </section>
 
-  <section class="board-callout">
+  <section class="board-admin-strip" aria-label="幹部管理入口">
     <div>
-      <p class="eyebrow">READY / SET / BUILD</p>
-      <h2>新增比賽</h2>
+      <h2>更新或新增賽事資訊</h2>
+      <p>由幹部登入後維護活動日期、地點與簡章連結。</p>
     </div>
     <a class="board-button board-button--dark" href="/admin/">開啟管理介面 <span aria-hidden="true">→</span></a>
   </section>

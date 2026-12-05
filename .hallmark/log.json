@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-05",
+    "scope": "app",
+    "macrostructure": "Index-First + Workbench + Portfolio Grid",
+    "theme": "custom",
+    "theme_axes": "light / roman-serif / warm",
+    "vibe": "warm linen editorial studio, architectural rules, vermilion signal",
+    "enrichment": "none",
+    "brief": "PJMI 五站統一設計重構：主站 (Index-First)、成績計算室、座位安排、小工具箱、比賽專區"
+  },
+  {
     "date": "2026-11-28",
     "macrostructure": "Workbench",
     "theme": "Cobalt",
