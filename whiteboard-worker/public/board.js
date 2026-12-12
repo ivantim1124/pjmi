@@ -1,3 +1,4 @@
+import { dimensions } from './image-size.js';
 import { drawStroke } from './render-core.js';
 import { createOverview } from './overview.js';
 import { connectBoard } from './network.js';
@@ -563,14 +564,21 @@ photo.onchange = async () => {
   source = null;
   place.disabled = true;
   sampleCtx.clearRect(0,0,sample.width,sample.height);
-  if (!file || file.size>10*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
-    estimate.textContent = '請選擇 10 MB 以內的 PNG、JPEG 或 WebP。';
+  if (!file || file.size>2_000_000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
+    estimate.textContent = '請選擇 2 MB 以內的 PNG、JPEG 或 WebP。';
     return;
   }
   estimate.textContent = '讀取圖片中…';
   let bitmap;
   try {
+    const [originalWidth,originalHeight] = dimensions(await file.arrayBuffer(),file.type);
+    if (selection !== id) return;
+    if (!originalWidth || !originalHeight || Math.max(originalWidth,originalHeight)>2048) {
+      estimate.textContent='圖片過大，請將長邊縮至 2,048 像素以內。';
+      return;
+    }
     bitmap = await createImageBitmap(file);
+    if (Math.max(bitmap.width,bitmap.height)>2048) throw new Error('Oversized image');
     if (selection !== id) return;
     const k = Math.min(1,768/Math.max(bitmap.width,bitmap.height));
     const canvas = document.createElement('canvas');
@@ -581,7 +589,7 @@ photo.onchange = async () => {
     c.drawImage(bitmap,0,0,w,h);
     source = {w,h,pixels:c.getImageData(0,0,w,h).data};
     trace();
-  } catch { estimate.textContent = '無法讀取圖片，請換一張圖。'; }
+  } catch { if (id===selection) estimate.textContent = '無法讀取圖片，請換一張圖。'; }
   finally { bitmap?.close(); }
 };
 place.onclick = () => {
