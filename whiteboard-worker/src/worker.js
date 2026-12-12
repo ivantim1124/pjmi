@@ -1,3 +1,4 @@
+import { Tiles, serveTile } from './tiles.js';
 import { ReadBudget } from './read-budget.js';
 import { DurableObject } from 'cloudflare:workers';
 import { History, overlaps, parseStroke, validBox, validId } from './history.js';
@@ -6,7 +7,7 @@ const MAX_SOCKETS = 110;
 const SEATS = 10, TURN = 300000;
 const MAX_MESSAGE = 24 * 1024;
 const LIMITS = {
-  overview: [8, 12], location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
+  tile: [16,32], overview: [8, 12], location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
   view: [6, 12], more: [20, 40], allCommits: [80, 120],
 };
 
@@ -35,12 +36,14 @@ function address(value) {
 }
 
 export default {
-  fetch(request, env) {
+  fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Account read suspension. Expire automatically at the announced UTC reset.
     const until = Date.parse('2026-12-13T00:00:00Z');
     const remaining = until - Date.now();
     const suspended = url.hostname === 'whiteboard.pjmi.dpdns.org' && remaining > 0;
+    if(url.pathname.startsWith('/tiles/'))
+      return suspended ? new Response(null,{status:503}) : serveTile(request,env,ctx);
     if (suspended && url.pathname.startsWith('/admin/'))
       return new Response('Maintenance', {status:503, headers:{'Retry-After':String(Math.ceil(remaining/1000))}});
     if (url.pathname === '/admin/robot-reset') {
@@ -111,6 +114,7 @@ export class Whiteboard extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.meter=new ReadBudget(ctx.storage);
+    this.tiles=new Tiles();
     this.history = new History(this.meter);
     this.colors = this.meter.sql;
     this.colors.exec('CREATE TABLE IF NOT EXISTS colors (token TEXT PRIMARY KEY, color TEXT NOT NULL)');
@@ -189,6 +193,19 @@ export class Whiteboard extends DurableObject {
 
   async fetch(request) {
     const level=this.protect();
+    const path=new URL(request.url).pathname;
+    if(path.startsWith('/tiles/')) {
+      const [, ,id,after]=path.split('/');
+      const visitor=request.headers.get('X-Board-Visitor');
+      const session=[...this.sessions.values()].find(s=>s.state.visitor===visitor);
+      if(level>=4 || !session || session.state.until<=Date.now() ||
+         !session.tileIds?.includes(id) || !consume(session.budgets,'tile'))
+        return new Response(null,{status:403});
+      const body=this.tiles.page(id,Number(after),this.history,this.meter);
+      this.protect();
+      if(!body) return new Response(null,{status:409});
+      return new Response(body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}});
+    }
     if(level>=4 && request.method!=='GET') return new Response('Read budget',{status:503});
     if (request.method === 'POST' && new URL(request.url).pathname === '/admin/robot-reset') {
       const body=await request.json().catch(()=>null);
@@ -208,6 +225,7 @@ export class Whiteboard extends DurableObject {
         this.colors.exec('DELETE FROM strokes');
         return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
       });
+      this.tiles=new Tiles();
       this.history.reset();
       this.previews.clear();
       for (const [ws,{state}] of this.sessions) {
@@ -498,6 +516,7 @@ export class Whiteboard extends DurableObject {
         this.clearPreview(ws,state,duplicate);
         ws.serializeAttachment(state);
       }
+      if(!duplicate) this.tiles.invalidate(box);
       if(!duplicate) updates.push({box,stroke:{...stroke,seq},mark:miniature(seq,stroke)});
       replies.push(conflict?{type:'error',code:'conflict',id}:{type:'ack',id,seq});
     });
@@ -513,7 +532,8 @@ export class Whiteboard extends DurableObject {
     }
   }
 
-  readPage(ws, { state, budgets }, msg) {
+  readPage(ws, session, msg) {
+    const {state,budgets}=session;
     const request = msg.request;
     if (!Number.isSafeInteger(request) || request < 0) {
       send(ws, { type: 'error', code: 'invalid' });
@@ -535,6 +555,15 @@ export class Whiteboard extends DurableObject {
       state.request = request;
       state.after = 0;
       state.through = this.history.latest();
+      session.tileIds=null;
+      if(msg.tiles===true) {
+        state.after=null;
+        state.cached=null;
+        session.tileIds=this.tiles.manifest(state.box,state.through);
+        ws.serializeAttachment(state);
+        send(ws,{type:'tiles',request,epoch:this.epoch,ids:session.tileIds});
+        return;
+      }
     }
     const page = this.history.page(state.box, state.after, state.through, state.cached);
     state.after = page.after;

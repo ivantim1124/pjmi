@@ -1,3 +1,4 @@
+import { boundsOf, overlaps } from './render-core.js';
 const WORLD_LIMIT = 1e12;
 const MAX_QUEUED = 2048;
 
@@ -157,6 +158,72 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     }, 10000);
   }
 
+  let loading, fallbackUntil=0, tileBytes=0;
+  const tileCache=new Map();
+  function cancelTiles() {
+    loading?.abort();
+    loading=null;
+  }
+
+  async function loadTiles(data) {
+    if(data.request!==request || data.epoch!==epoch || !admitted || !subscription) return;
+    const [left,top,right,bottom]=subscription;
+    const area={left,top,right,bottom};
+    cancelTiles();
+    const controller=loading=new AbortController();
+    const {signal}=controller;
+    const queue=data.ids.slice();
+    const seen=new Set();
+    async function download() {
+      while(queue.length && !signal.aborted) {
+        const id=queue.shift();
+        let after=0;
+        do {
+          const path='/tiles/'+id+'/'+after;
+          let body=tileCache.get(path);
+          if(!body) {
+            const timeout=setTimeout(()=>controller.abort(),10000);
+            try {
+              const response=await fetch(path,{signal,headers:{'X-Board-Visitor':visitor}});
+              if(!response.ok) throw new Error('Tile unavailable');
+              body=await response.text();
+            } finally { clearTimeout(timeout); }
+          }
+          if(signal.aborted || data.request!==request || data.epoch!==epoch) return;
+          const page=JSON.parse(body);
+          if(!Array.isArray(page.strokes) || (page.after!==null &&
+            (!Number.isSafeInteger(page.after) || page.after<=after))) throw new Error('Invalid tile');
+          if(!tileCache.has(path)) {
+            tileCache.set(path,body);
+            tileBytes+=body.length*2+128;
+            while(tileBytes>4*1024*1024 || tileCache.size>256) {
+              const [old,value]=tileCache.entries().next().value;
+              tileBytes-=value.length*2+128;
+              tileCache.delete(old);
+            }
+          }
+          const fresh=[];
+          for(const stroke of page.strokes) {
+            if(seen.has(stroke.seq)) continue;
+            seen.add(stroke.seq);
+            if(overlaps(boundsOf(stroke),area)) fresh.push(stroke);
+          }
+          if(fresh.length) addStrokes(fresh);
+          after=page.after;
+          if(after!==null) await new Promise(resolve=>setTimeout(resolve,16));
+        } while(after!==null && !signal.aborted);
+      }
+    }
+    try {
+      await Promise.all([download(),download()]);
+      if(loading===controller && !signal.aborted) complete=data.request;
+    } catch {
+      if(loading!==controller || data.request!==request || !admitted) return;
+      fallbackUntil=Date.now()+60000;
+      subscribe(true);
+    }
+  }
+
   function subscribe(force = false) {
     if (!admitted || !camera || socket?.readyState !== WebSocket.OPEN) return;
     const [x, y, right, bottom] = camera;
@@ -166,13 +233,14 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       if (x >= l && y >= t && right <= r && bottom <= b && w * 3 >= r - l && h * 3 >= b - t) return;
     }
     clearTimeout(pageTimer);
+    cancelTiles();
     const clamp = n => Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, n));
     subscription = [clamp(x - w * .30), clamp(y - h * .30), clamp(right + w * .30), clamp(bottom + h * .30)];
     const [left, top, maxX, maxY] = subscription;
     setCoverage({ left, top, right: maxX, bottom: maxY });
     const reuse = !force && complete===request ? complete : null;
     complete=null;
-    send({ type: 'view', request: ++request, box: subscription, reuse });
+    send({ type: 'view', request: ++request, box: subscription, reuse, tiles:Date.now()>=fallbackUntil });
   }
 
   function nextPage(after, delay) {
@@ -261,6 +329,9 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
           clearTimeout(pageTimer);
           commitTimer = waitingId = null;
           for (const id of remote.keys()) dropRemote(id);
+          cancelTiles();
+          tileCache.clear();
+          tileBytes=0;
           mapSeq=0;
           resetBoard();
           for (const [id,entry] of pending) {
@@ -285,6 +356,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         online = data.count;
         status();
         break;
+      case 'tiles': loadTiles(data); break;
       case 'page':
         if (data.request !== request) break;
         addStrokes(data.strokes);
@@ -367,6 +439,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       clearInterval(heartbeat);
       clearTimeout(handshakeTimer);
       clearTimeout(mapTimer);
+      cancelTiles();
       synced = false;
       robotReply?.({});
       robotReply=null;
@@ -434,7 +507,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     },
     rejoin() { ended=false; reconnect(true); },
     identify,
-    invalidateCoverage() { complete=subscription=null; },
+    invalidateCoverage() { cancelTiles(); complete=subscription=null; },
     setViewport(box) {
       camera = box;
       locate();
