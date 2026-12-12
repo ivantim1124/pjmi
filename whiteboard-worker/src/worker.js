@@ -122,6 +122,9 @@ export class Whiteboard extends DurableObject {
     this.colors.exec('CREATE INDEX IF NOT EXISTS usage_day ON robot_usage(day)');
     this.colors.exec('CREATE INDEX IF NOT EXISTS jobs_expiry ON robot_jobs(expires)');
     this.colors.exec('CREATE TABLE IF NOT EXISTS turns (visitor TEXT PRIMARY KEY, until_ms INTEGER)');
+    this.jobs=new Map();
+    this.usage=new Map();
+    this.nextCleanup=0;
     this.waiting = new Map();
     this.sessions = new Map();
     this.previews = new Map();
@@ -137,12 +140,31 @@ export class Whiteboard extends DurableObject {
     }
   }
 
-  quota(ip) {
-    return 10-(this.colors.exec('SELECT used FROM robot_usage WHERE ip=? AND day=?',ip,today()).toArray()[0]?.used || 0);
+  allowsJob(id,ip,color) {
+    let job=this.jobs.get(id);
+    if(!job) {
+      job=this.colors.exec('SELECT ip,color,epoch,remaining,expires FROM robot_jobs WHERE id=?',id).toArray()[0];
+      if(!job) return false;
+      if(this.jobs.size>=128) this.jobs.delete(this.jobs.keys().next().value);
+      this.jobs.set(id,job);
+    }
+    return job.ip===ip && job.epoch===this.epoch && job.remaining>0 &&
+      job.expires>Date.now() && job.color.split(',').includes(color);
   }
 
-  notifyQuota(ip) {
-    const left = ip ? this.quota(ip) : 10;
+  quota(ip) {
+    const day=today();
+    const entry=this.usage.get(ip);
+    if(entry?.day===day) return entry.left;
+    const left=10-(this.colors.exec('SELECT used FROM robot_usage WHERE ip=? AND day=?',ip,day).toArray()[0]?.used || 0);
+    if(this.usage.size>=1024) this.usage.delete(this.usage.keys().next().value);
+    this.usage.set(ip,{day,left});
+    return left;
+  }
+
+  notifyQuota(ip,left=10) {
+    if(ip) this.usage.set(ip,{day:today(),left});
+    else this.usage.clear();
     for (const [ws,{state}] of this.sessions)
       if (!ip || state.ip===ip) send(ws,{type:'quota',left});
   }
@@ -180,6 +202,8 @@ export class Whiteboard extends DurableObject {
     }
     if (request.method === 'POST' && new URL(request.url).pathname === '/admin/clear') {
       this.epoch = this.meter.transactionSync(() => {
+        this.colors.exec('DELETE FROM bounds_blocks');
+        this.colors.exec('DELETE FROM map_blocks');
         this.colors.exec('DELETE FROM tiles');
         this.colors.exec('DELETE FROM strokes');
         return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
@@ -230,7 +254,7 @@ export class Whiteboard extends DurableObject {
     return new Response(null,{status:101,webSocket:client});
   }
 
-  alarm() { return this.balance(); }
+  alarm() { this.scheduled=null; return this.balance(); }
 
   balance() {
     if(this.protect()>=4) return;
@@ -253,9 +277,14 @@ export class Whiteboard extends DurableObject {
         continue;
       }
       this.waiting.delete(ws);
-      this.colors.exec('DELETE FROM turns WHERE until_ms<=?',now);
-      this.colors.exec('INSERT OR IGNORE INTO turns VALUES (?,?)',state.visitor,now+TURN);
-      state.until=this.colors.exec('SELECT until_ms FROM turns WHERE visitor=?',state.visitor).one().until_ms;
+      if(now>=this.nextCleanup) {
+        this.colors.exec('DELETE FROM turns WHERE until_ms<=?',now);
+        this.nextCleanup=now+60000;
+      }
+      const added=this.colors.exec(`INSERT INTO turns VALUES (?,?)
+        ON CONFLICT(visitor) DO UPDATE SET until_ms=excluded.until_ms
+        WHERE turns.until_ms<=? RETURNING until_ms`,state.visitor,now+TURN,now).toArray()[0];
+      state.until=added?.until_ms ?? this.colors.exec('SELECT until_ms FROM turns WHERE visitor=?',state.visitor).one().until_ms;
       ws.serializeAttachment(state);
       this.sessions.set(ws,{state,budgets:new Map()});
       send(ws,{type:'admitted',remaining:state.until-now});
@@ -266,7 +295,10 @@ export class Whiteboard extends DurableObject {
     }
     this.presence();
     const next=Math.min(...Array.from(this.sessions.values(),s=>s.state.until));
-    if (Number.isFinite(next)) return this.ctx.storage.setAlarm(next);
+    if (Number.isFinite(next) && next!==this.scheduled) {
+      this.scheduled=next;
+      return this.ctx.storage.setAlarm(next).catch(error=>{ this.scheduled=null; throw error; });
+    }
   }
 
   presence() {
@@ -343,14 +375,15 @@ export class Whiteboard extends DurableObject {
         return;
       }
       const job=crypto.randomUUID();
-      this.meter.transactionSync(()=>{
+      const left=this.meter.transactionSync(()=>{
         this.colors.exec('DELETE FROM robot_usage WHERE day<?',day);
         this.colors.exec('DELETE FROM robot_jobs WHERE expires<?',Date.now());
-        this.colors.exec('INSERT INTO robot_usage VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET used=used+1',ip,day);
+        const {used}=this.colors.exec('INSERT INTO robot_usage VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET used=used+1 RETURNING used',ip,day).one();
         this.colors.exec('INSERT INTO robot_jobs VALUES (?,?,?,?,?,?)',job,ip,raster?'rgb565':palette.join(','),msg.count,Date.now()+600000,this.epoch);
+        return 10-used;
       });
-      this.notifyQuota(ip);
-      send(ws,{type:'robot',job,left:this.quota(ip)});
+      this.notifyQuota(ip,left);
+      send(ws,{type:'robot',job,left});
       return;
     }
     if (msg.type === 'identity' && !state.color && /^[a-f0-9]{32}$/.test(msg.token)
@@ -397,7 +430,7 @@ export class Whiteboard extends DurableObject {
     const robot = msg.job != null;
     const raster=parsed?.stroke.kind==='swath';
     const allowed = robot && parsed && (raster ? msg.type==='commit' : !parsed.stroke.kind || parsed.stroke.kind==='hatch') && validId(msg.job) &&
-      this.colors.exec('SELECT 1 FROM robot_jobs WHERE id=? AND ip=? AND instr(color,?)>0 AND epoch=? AND remaining>0 AND expires>?',msg.job,state.ip || 'unknown',raster?'rgb565':parsed.stroke.color,this.epoch,Date.now()).toArray().length;
+      this.allowsJob(msg.job,state.ip || 'unknown',raster?'rgb565':parsed.stroke.color);
     if (!parsed || (robot ? !allowed : raster || parsed.stroke.kind==='hatch' || !state.color || parsed.stroke.color !== state.color)) {
       send(ws, { type: 'error', code: 'invalid', id });
       return;
@@ -426,7 +459,10 @@ export class Whiteboard extends DurableObject {
     let result;
     try {
       result = this.history.store(stroke, box);
-      if (robot && !result.duplicate) this.colors.exec('UPDATE robot_jobs SET remaining=remaining-1 WHERE id=?',msg.job);
+      if (robot && !result.duplicate) {
+        this.colors.exec('UPDATE robot_jobs SET remaining=remaining-1 WHERE id=?',msg.job);
+        this.jobs.get(msg.job).remaining--;
+      }
     } catch (error) {
       console.error('Could not persist whiteboard stroke', error?.name);
       send(ws, { type: 'error', code: 'busy', id });
