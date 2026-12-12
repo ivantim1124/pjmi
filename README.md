@@ -10,6 +10,8 @@ Astro 靜態社團網站，使用 GitHub Actions 部署至 GitHub Pages。
 
 小工具箱：<https://tools.pjmi.dpdns.org>（Cloudflare Worker + Static Assets，原始碼與部署請看 [`tools-worker/README.md`](tools-worker/README.md)）
 
+共享白板：<https://whiteboard.pjmi.dpdns.org/>（匿名即時繪圖，Cloudflare Worker 與 SQLite Durable Object）
+
 若 Cloudflare Pages 沒有顯示 Root directory，請將比賽看板 Pages 專案的建置設定改為：Build command `cd competition-board && npm install && npm run build`，Build output directory `competition-board/dist`。
 
 ## 本機開發

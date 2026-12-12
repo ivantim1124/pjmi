@@ -4,6 +4,7 @@ import ViewCounter from '../components/ViewCounter.astro';
 import { siteConfig } from '../data/site';
 
 const icons = {
+  pen: 'm4 20 4.5-1.1L20 7.4a2 2 0 0 0 0-2.8l-.6-.6a2 2 0 0 0-2.8 0L5.1 15.5 4 20Zm10.7-14.1 3.4 3.4',
   trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
   book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13',
   chart: 'M3 3v18h18M8 17v-5M13 17V8M18 17v-3',
@@ -19,6 +20,7 @@ const services = [
   { title: '座位安排', desc: '班級名單匯入、隨機排位、指定空位與 A4 座位表及名條列印。', href: siteConfig.seatingPlannerUrl, host: 'seating.pjmi.dpdns.org', icon: icons.seats },
   { title: '小工具箱', desc: 'PDF 壓縮、計時碼錶、蕃茄鐘、字數統計、存證信函、收據與 QR Code。', href: siteConfig.toolsUrl, host: 'tools.pjmi.dpdns.org', icon: icons.toolbox },
   { title: '連結與訊息', desc: '常用連結、影片與文字備忘整理空間。', href: siteConfig.fileVaultUrl, host: 'file.pjmi.dpdns.org', icon: icons.link },
+  { title: '共享白板', desc: '在同一張無限畫布上即時繪圖，可查看目前在線人數。', href: siteConfig.whiteboardUrl, host: 'whiteboard.pjmi.dpdns.org', icon: icons.pen },
 ];
 ---
 <BaseLayout minimal>

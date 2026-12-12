@@ -1,0 +1,287 @@
+const WORLD_LIMIT = 1e12;
+const MAX_QUEUED = 2048;
+
+// IndexedDB keeps unsent marks through a reload. A restricted browser can still
+// collaborate using its in-memory queue when persistent storage is unavailable.
+function openOutbox() {
+  return new Promise(resolve => {
+    try {
+      const request = indexedDB.open('pjmi-whiteboard', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('outbox', { keyPath: 'stroke.id' });
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
+      request.onerror = request.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage }) {
+  const database = openOutbox();
+  const pending = new Map();
+  const remote = new Map();
+  let socket, connection = 'connecting', online = null, notice = '';
+  let camera, subscription, request = 0;
+  let reconnectTimer, viewTimer, pageTimer, commitTimer, pingTimer, remoteTimer;
+  let retry = 0, waitingId = null, busyDelay = 300, parked = false;
+
+  function status() { stateChanged(connection, online, pending.size, notice); }
+  function store(action) {
+    return database.then(db => {
+      if (db) action(db.transaction('outbox', 'readwrite').objectStore('outbox'));
+    }).catch(() => {});
+  }
+
+  database.then(db => {
+    if (!db) return;
+    const read = db.transaction('outbox', 'readonly').objectStore('outbox').getAll();
+    read.onsuccess = () => {
+      const entries = read.result.sort((a, b) => a.created - b.created);
+      for (const entry of entries) {
+        if (!pending.has(entry.stroke.id)) {
+          pending.set(entry.stroke.id, entry);
+          setPreview(entry.stroke.id, entry.stroke);
+        }
+      }
+      status();
+      flush();
+    };
+  }).catch(() => {});
+
+  function send(data) {
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(typeof data === 'string' ? data : JSON.stringify(data));
+      return true;
+    } catch {
+      socket.close();
+      return false;
+    }
+  }
+
+  function flush() {
+    if (waitingId || commitTimer || socket?.readyState !== WebSocket.OPEN) return;
+    const next = pending.values().next().value;
+    if (!next || !send({ type: 'commit', stroke: next.stroke })) return;
+    waitingId = next.stroke.id;
+    commitTimer = setTimeout(() => socket?.close(4000, 'ack timeout'), 20000);
+  }
+
+  function finish(id, seq) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    if (Number.isSafeInteger(seq)) addStrokes([{ ...entry.stroke, seq }]);
+    setPreview(id, null);
+    pending.delete(id);
+    store(outbox => outbox.delete(id));
+    if (id === waitingId) {
+      clearTimeout(commitTimer);
+      commitTimer = waitingId = null;
+      busyDelay = 300;
+    }
+    status();
+    flush();
+  }
+
+  function dropRemote(id) {
+    if (remote.delete(id) && !pending.has(id)) setPreview(id, null);
+    if (!remote.size) {
+      clearInterval(remoteTimer);
+      remoteTimer = null;
+    }
+  }
+
+  function rememberRemote(stroke) {
+    if (pending.has(stroke.id)) return;
+    remote.set(stroke.id, Date.now());
+    setPreview(stroke.id, stroke);
+    if (!remoteTimer) remoteTimer = setInterval(() => {
+      const stale = Date.now() - 45000;
+      for (const [id, seen] of remote) if (seen < stale) dropRemote(id);
+    }, 10000);
+  }
+
+  function subscribe(force = false) {
+    if (!camera || socket?.readyState !== WebSocket.OPEN) return;
+    const [x, y, right, bottom] = camera;
+    const w = right - x, h = bottom - y;
+    if (!force && subscription) {
+      const [l, t, r, b] = subscription;
+      if (x >= l && y >= t && right <= r && bottom <= b && w * 3 >= r - l && h * 3 >= b - t) return;
+    }
+    clearTimeout(pageTimer);
+    const clamp = n => Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, n));
+    subscription = [clamp(x - w * .30), clamp(y - h * .30), clamp(right + w * .30), clamp(bottom + h * .30)];
+    const [left, top, maxX, maxY] = subscription;
+    setCoverage({ left, top, right: maxX, bottom: maxY });
+    send({ type: 'view', request: ++request, box: subscription });
+  }
+
+  function nextPage(after, delay) {
+    clearTimeout(pageTimer);
+    const currentRequest = request;
+    pageTimer = setTimeout(() => {
+      if (currentRequest === request) send({ type: 'more', request, after });
+    }, delay);
+  }
+
+  function handle(message) {
+    if (message === 'pong') {
+      clearTimeout(pingTimer);
+      return;
+    }
+    let data;
+    try { data = JSON.parse(message); } catch { return; }
+    switch (data.type) {
+      case 'presence':
+        online = data.count;
+        status();
+        break;
+      case 'page':
+        if (data.request !== request) break;
+        addStrokes(data.strokes);
+        if (data.after != null) nextPage(data.after, 55);
+        break;
+      case 'preview':
+        rememberRemote(data.stroke);
+        break;
+      case 'commit':
+        addStrokes([data.stroke]);
+        dropRemote(data.stroke.id);
+        break;
+      case 'cancel':
+        dropRemote(data.id);
+        break;
+      case 'ack':
+        finish(data.id, data.seq);
+        break;
+      case 'error':
+        if (data.code === 'busy' && data.id && data.id === waitingId) {
+          clearTimeout(commitTimer);
+          waitingId = null;
+          busyDelay = Math.min(busyDelay * 2, 10000);
+          commitTimer = setTimeout(() => { commitTimer = null; flush(); }, busyDelay);
+        } else if (data.code === 'busy' && data.request === request) {
+          if (data.after != null) nextPage(data.after, 650);
+          else {
+            clearTimeout(viewTimer);
+            viewTimer = setTimeout(() => { viewTimer = null; subscribe(true); }, 650);
+          }
+        } else if (data.id && ['invalid', 'conflict'].includes(data.code) && pending.has(data.id)) {
+          notice = '有一筆筆跡無法同步';
+          finish(data.id);
+        }
+        break;
+    }
+  }
+
+  function reconnect(immediate = false) {
+    clearTimeout(reconnectTimer);
+    if (parked || socket || !navigator.onLine) return;
+    const delay = immediate ? 0 : Math.min(15000, 450 * 2 ** Math.min(retry++, 5)) + Math.random() * 300;
+    reconnectTimer = setTimeout(open, delay);
+  }
+
+  function open() {
+    if (socket || parked) return;
+    connection = 'connecting';
+    status();
+    const url = new URL('/ws', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let ws;
+    try { ws = new WebSocket(url.href); } catch {
+      connection = 'offline';
+      status();
+      reconnect();
+      return;
+    }
+    socket = ws;
+    ws.onopen = () => {
+      retry = 0;
+      connection = 'online';
+      status();
+      subscribe(true);
+      flush();
+    };
+    ws.onmessage = e => handle(e.data);
+    ws.onerror = () => ws.close();
+    ws.onclose = () => {
+      if (ws !== socket) return;
+      clearTimeout(commitTimer);
+      clearTimeout(pingTimer);
+      clearTimeout(pageTimer);
+      commitTimer = waitingId = socket = subscription = null;
+      setCoverage(null);
+      for (const id of remote.keys()) dropRemote(id);
+      connection = 'offline';
+      online = null;
+      status();
+      reconnect();
+    };
+  }
+
+  function revalidate() {
+    if (!socket) return reconnect(true);
+    if (!send('ping')) return;
+    clearTimeout(pingTimer);
+    pingTimer = setTimeout(() => socket?.close(4000, 'ping timeout'), 12000);
+    subscribe(true);
+  }
+  window.addEventListener('online', revalidate);
+  window.addEventListener('offline', () => {
+    clearTimeout(reconnectTimer);
+    connection = 'offline';
+    online = null;
+    status();
+    socket?.close();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') revalidate();
+  });
+  window.addEventListener('pagehide', () => {
+    parked = true;
+    clearTimeout(reconnectTimer);
+    socket?.close();
+  });
+  window.addEventListener('pageshow', e => {
+    if (e.persisted) { parked = false; revalidate(); }
+  });
+  if (navigator.onLine) open();
+  else { connection = 'offline'; status(); }
+
+  return {
+    invalidateCoverage() { subscription = null; },
+    setViewport(box) {
+      camera = box;
+      if (!subscription && socket?.readyState === WebSocket.OPEN) {
+        subscribe(true);
+        return;
+      }
+      // Throttle instead of debouncing. Long, continuous pans must keep loading.
+      if (viewTimer) return;
+      viewTimer = setTimeout(() => { viewTimer = null; subscribe(); }, 100);
+    },
+    canDraw() {
+      if (pending.size < MAX_QUEUED) return true;
+      notice = '待同步筆跡已滿，請稍後繪圖';
+      status();
+      return false;
+    },
+    preview(stroke) {
+      if (socket?.bufferedAmount < 65536) send({ type: 'preview', stroke });
+    },
+    cancel(id) { send({ type: 'cancel', id }); },
+    commit(stroke) {
+      const entry = { stroke, created: performance.timeOrigin + performance.now() };
+      pending.set(stroke.id, entry);
+      store(outbox => outbox.put(entry));
+      notice = '';
+      status();
+      flush();
+    }
+  };
+}
