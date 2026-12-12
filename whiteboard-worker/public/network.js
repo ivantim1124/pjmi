@@ -38,7 +38,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
   const pending = new Map();
   const remote = new Map();
   let socket, connection = 'connecting', online = null, notice = '';
-  let camera, subscription, request = 0;
+  let camera, subscription, request = 0, complete = null;
   let handshakeTimer, heartbeat;
   let reconnectTimer, viewTimer, pageTimer, commitTimer, pingTimer, remoteTimer;
   let retry = 0, waitingId = null, busyDelay = 300, parked = false;
@@ -148,7 +148,9 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     subscription = [clamp(x - w * .30), clamp(y - h * .30), clamp(right + w * .30), clamp(bottom + h * .30)];
     const [left, top, maxX, maxY] = subscription;
     setCoverage({ left, top, right: maxX, bottom: maxY });
-    send({ type: 'view', request: ++request, box: subscription });
+    const reuse = !force && complete===request ? complete : null;
+    complete=null;
+    send({ type: 'view', request: ++request, box: subscription, reuse });
   }
 
   function nextPage(after, delay) {
@@ -240,6 +242,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         if (data.request !== request) break;
         addStrokes(data.strokes);
         if (data.after != null) nextPage(data.after, 55);
+        else complete=request;
         break;
       case 'preview':
         rememberRemote(data.stroke);
@@ -324,6 +327,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       clearTimeout(pingTimer);
       clearTimeout(pageTimer);
       commitTimer = waitingId = socket = subscription = null;
+      complete=null;
       setCoverage(null);
       for (const id of remote.keys()) dropRemote(id);
       connection = 'offline';
@@ -383,7 +387,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     },
     rejoin() { ended=false; reconnect(true); },
     identify,
-    invalidateCoverage() { subscription = null; },
+    invalidateCoverage() { complete=subscription=null; },
     setViewport(box) {
       camera = box;
       locate();

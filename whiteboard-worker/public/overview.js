@@ -2,7 +2,7 @@ import {boundsOf, drawStroke} from './render-core.js';
 
 // Keep a fixed-size raster independent of the main viewport's eviction policy.
 export function createOverview() {
-  const side=1024;
+  const side=navigator.maxTouchPoints>0 ? 640 : 1024;
   let image, box, frame;
   function expand() {
     const zoom=side/Math.max(512,1.3*(box.right-box.left),1.3*(box.bottom-box.top));

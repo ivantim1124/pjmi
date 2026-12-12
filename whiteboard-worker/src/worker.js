@@ -413,12 +413,14 @@ export class Whiteboard extends DurableObject {
       return;
     }
     if (msg.type === 'view') {
+      state.cached = state.after===null && msg.reuse===state.request && overlaps(state.box,msg.box)
+        ? state.box : null;
       state.box = msg.box;
       state.request = request;
       state.after = 0;
       state.through = this.history.latest();
     }
-    const page = this.history.page(state.box, state.after, state.through);
+    const page = this.history.page(state.box, state.after, state.through, state.cached);
     state.after = page.after;
     ws.serializeAttachment(state);
     send(ws, { type: 'page', request, ...page });

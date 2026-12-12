@@ -172,6 +172,10 @@ const network = connectBoard({
 
 function limit(n, min, max) { return Math.max(min, Math.min(max, n)); }
 
+const compactBoard=matchMedia('(max-width:600px), (max-height:520px)');
+const grid=document.createElement('div');
+grid.className='board-grid';
+board.prepend(grid);
 function updateView() {
   refreshMap();
   const { width, height } = size;
@@ -180,15 +184,16 @@ function updateView() {
   // Pass by value: the worker and the immediate overlay share this transform.
   renderer.setView({ ...view });
   network.setViewport([view.x, view.y, view.x + width / view.zoom, view.y + height / view.zoom]);
-  byId('zoom-value').textContent = Math.round(view.zoom * 100) + '%';
+  const label=Math.round(view.zoom*100)+'%';
+  if (byId('zoom-value').textContent!==label) byId('zoom-value').textContent=label;
   const coords = byId('coordinates');
-  if (coords) coords.textContent = Math.round(view.x + width / (2 * view.zoom)) + ', ' + Math.round(view.y + height / (2 * view.zoom));
+  if (coords && !compactBoard.matches) coords.textContent = Math.round(view.x + width / (2 * view.zoom)) + ', ' + Math.round(view.y + height / (2 * view.zoom));
   let spacing = 28 * view.zoom;
   while (spacing < 16) spacing *= 2;
   while (spacing > 32) spacing /= 2;
-  board.style.setProperty('--grid-size', spacing + 'px');
-  board.style.setProperty('--grid-x', (-view.x * view.zoom % spacing) + 'px');
-  board.style.setProperty('--grid-y', (-view.y * view.zoom % spacing) + 'px');
+  const gx=(-view.x*view.zoom%spacing+spacing)%spacing-spacing;
+  const gy=(-view.y*view.zoom%spacing+spacing)%spacing-spacing;
+  grid.style.transform='translate3d('+gx+'px,'+gy+'px,0) scale('+(spacing/16)+')';
   byId('zoom-out').disabled = view.zoom <= .0625;
   byId('zoom-in').disabled = view.zoom >= 16;
 }

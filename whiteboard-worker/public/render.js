@@ -1,6 +1,6 @@
 import { HistoryPainter, StrokeIndex, applyView, boundsOf, drawStroke, framePixels, overlaps, visibleBox } from './render-core.js';
 
-const CACHE_LIMIT = 1600;
+
 const MODES = new Set(['auto', 'high', 'economy']);
 
 function resolution(mode, adaptive, width, height) {
@@ -13,6 +13,7 @@ function resolution(mode, adaptive, width, height) {
 
 export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   const touch = navigator.maxTouchPoints>0;
+  const CACHE_LIMIT = touch ? 800 : 1600;
   const display = historyCanvas.getContext('2d');
   const ink = previewCanvas.getContext('2d');
   const index = new StrokeIndex();
@@ -28,7 +29,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   let raf = 0, sliceRequest = 0, timer = 0, destroyed = false, busy = false;
   let dirty = true, inkDirty = true, reset = true, trimNeeded = false;
   let queuedPreview;
-  let moving = false, settleTimer, lastPaint = -Infinity;
+  let moving = false, settleTimer, paintTimer, lastPaint = -Infinity;
   let slow = 0, fast = 0;
 
   historyCanvas.style.transformOrigin = '0 0';
@@ -44,8 +45,9 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     const margin=touch ? .14 : .09;
     const padX=Math.ceil(width*margin), padY=Math.ceil(height*margin);
     const w=width+padX*2,h=height+padY*2;
-    const ratio=moving ? Math.min(touch?1.25:1.5,screen.ratio) :
-      resolution(quality,adaptive,w,h);
+    const target=resolution(quality,adaptive,w,h);
+    const ratio=moving ? Math.min(touch?1.15:1.5,target) :
+      touch && quality==='auto' ? Math.min(2,target) : target;
     const cached=displayed;
     if (cached && cached.width===w && cached.height===h &&
         cached.x<=view.x && cached.y<=view.y &&
@@ -201,16 +203,20 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     }
     raf = 0;
     const screen = frame();
-    if (inkDirty) paintInk(screen);
+    if (inkDirty) {
+      if (touch && quality==='auto') screen.ratio=Math.min(2,screen.ratio);
+      paintInk(screen);
+    }
     if (busy || !ready || !dirty) return;
     const f=historyFrame(screen);
-    if (f===displayed && !reset && !additions.size && !removals.size && !removedBoxes.length) {
+    if (f===displayed && !trimNeeded && !reset && !additions.size && !removals.size && !removedBoxes.length) {
       dirty=false;
       return;
     }
     // CSS projects the previous image at display speed during gestures.
-    if (moving && performance.now() - lastPaint < (worker ? 50 : 100)) {
-      schedule();
+    const wait=(worker ? 50 : 100)-(performance.now()-lastPaint);
+    if (moving && wait>0) {
+      if (!paintTimer) paintTimer=setTimeout(()=>{ paintTimer=0; schedule(); },wait);
       return;
     }
     lastPaint = performance.now();
@@ -366,6 +372,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     },
     destroy() {
       destroyed = true;
+      clearTimeout(paintTimer);
       clearTimeout(settleTimer);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(sliceRequest);

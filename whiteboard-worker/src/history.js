@@ -121,7 +121,9 @@ export class History {
     });
   }
 
-  page(box, after, through) {
+  page(box, after, through, cached) {
+    // Skip whole strokes already delivered for the previous completed view.
+    const exclude = cached ? 'AND (s.x1 < ? OR s.y1 < ? OR s.x0 > ? OR s.y0 > ?)' : '';
     const seqs = new Set();
     const viewLevel = levelFor(box);
     for (let base = 0; base < TILE_SIZES.length; base++) {
@@ -133,8 +135,9 @@ export class History {
           SELECT t.seq FROM tiles t CROSS JOIN strokes s ON s.seq = t.seq
           WHERE t.tile = ? AND t.seq > ? AND t.seq <= ?
             AND s.x1 >= ? AND s.y1 >= ? AND s.x0 <= ? AND s.y0 <= ?
+          ${exclude}
           ORDER BY t.seq LIMIT ?`,
-          key, after, through, ...box, PAGE_SIZE + 1);
+          key, after, through, ...box, ...(cached || []), PAGE_SIZE + 1);
         for (const row of rows) seqs.add(row.seq);
       }
     }

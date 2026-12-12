@@ -131,9 +131,14 @@ h1 { min-width: 0; overflow-wrap: break-word; font-size: 20px; font-weight: 700;
   -webkit-touch-callout: none;
   cursor: crosshair;
   background-color: var(--paper);
-  background-image: radial-gradient(circle at 1px 1px, var(--grid) .9px, var(--clear) 1.2px);
-  background-size: var(--grid-size, 24px) var(--grid-size, 24px);
-  background-position: var(--grid-x, 0px) var(--grid-y, 0px);
+}
+.board-grid {
+  position:absolute;
+  inset:0 -32px -32px 0;
+  pointer-events:none;
+  transform-origin:0 0;
+  background-image: radial-gradient(circle at 1px 1px, var(--grid) .6px, var(--clear) .95px);
+  background-size:16px 16px;
 }
 #board[data-tool="pan"] { cursor: grab; }
 #board[data-panning="true"] { cursor: grabbing; }
