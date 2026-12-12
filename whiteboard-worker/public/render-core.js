@@ -190,7 +190,7 @@ function drawSticker(ctx, stroke, frame) {
   const [x, y] = stroke.points[0];
   const size = stroke.size;
   ctx.save();
-  ctx.translate(x - frame.x, y - frame.y);
+  ctx.translate(x - frame.x - size / 2, y - frame.y - size / 2);
   ctx.scale(size / 100, size / 100);
   ctx.beginPath();
   ctx.strokeStyle = stroke.color;
@@ -263,6 +263,7 @@ export class HistoryPainter {
     const visible = visibleBox(frame, 2 / (frame.ratio * frame.zoom));
     let entries;
     let clip;
+    this.damage = null;
     if (full) {
       if (this.surface.width !== width) this.surface.width = width;
       if (this.surface.height !== height) this.surface.height = height;
@@ -273,7 +274,7 @@ export class HistoryPainter {
       const old = changes.removed.filter(box => overlaps(box, visible));
       if (!entries.length && !old.length) return;
       const mustReorder = old.length || this.lastEntry && entries.some(entry => compare(entry, this.lastEntry) < 0);
-      if (mustReorder) {
+      {
         // New history pages may contain strokes underneath pixels already drawn.
         // Repaint only their affected visible rectangle in server order.
         let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -287,11 +288,14 @@ export class HistoryPainter {
         const r = Math.min(width, Math.ceil((right - frame.x) * s) + 2);
         const b = Math.min(height, Math.ceil((bottom - frame.y) * s) + 2);
         if (r <= x || b <= y) return;
-        clip = [x, y, r - x, b - y];
+        this.damage = [x, y, r - x, b - y];
+        if (mustReorder) {
+          clip = this.damage;
         entries = index.inBox({
           left: frame.x + (x - 1) / s, top: frame.y + (y - 1) / s,
           right: frame.x + (r + 1) / s, bottom: frame.y + (b + 1) / s
         });
+        }
       }
     }
     entries.sort(compare);

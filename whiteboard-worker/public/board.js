@@ -177,6 +177,7 @@ function startStroke(id, point) {
   const kind = tool === 'eraser' ? 'erase' : shape ? tool : undefined;
   const stroke = { id: newId(), color, width: Number(widthInput.value) * (kind === 'erase' ? 4 : 1), points: [inkPoint(point)] };
   if (kind) stroke.kind = kind;
+  if (shape) stroke.points.push(stroke.points[0]);
   active = { id, stroke, start: point, traveled: 0, shape };
   preview();
 }
@@ -188,7 +189,7 @@ function placeSticker(point) {
 }
 function preview() {
   const { stroke } = active;
-  renderer.setPreview(stroke.id, stroke);
+  renderer.queuePreview(stroke);
   const now = performance.now();
   if (now - lastPreview >= 95) {
     network.preview(stroke);
@@ -285,7 +286,7 @@ board.addEventListener('pointermove', event => {
     view.y -= (point.y - previous.y) / view.zoom;
     queueView();
   } else if (active?.id === event.pointerId) {
-    for (const sample of event.getCoalescedEvents?.() || []) extend(local(sample, rect));
+    if (!active.shape && !active.sticker) for (const sample of event.getCoalescedEvents?.() || []) extend(local(sample, rect));
     extend(point);
     if (active && !active.sticker) preview();
   }

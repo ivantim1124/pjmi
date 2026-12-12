@@ -40,9 +40,17 @@ self.onmessage = async ({ data }) => {
     let step;
     do { step = work.next(); } while (!step.done);
     const changed = step.value;
+    let region = changed && painter.damage;
+    let bitmap;
+    if (region && region[2] * region[3] < painter.surface.width * painter.surface.height * .6) {
+      try { bitmap = await createImageBitmap(painter.surface, ...region); } catch {}
+    }
+    if (!bitmap) {
+      region = null;
+      bitmap = changed ? await snapshot(painter.surface) : null;
+    }
     const elapsed = performance.now() - start;
-    const bitmap = changed ? await snapshot(painter.surface) : null;
-    self.postMessage({ frame: data.frame, revision: data.revision, elapsed, bitmap }, bitmap ? [bitmap] : []);
+    self.postMessage({ frame: data.frame, revision: data.revision, elapsed, bitmap, region }, bitmap ? [bitmap] : []);
   } catch {
     self.postMessage({ failed: true });
   }

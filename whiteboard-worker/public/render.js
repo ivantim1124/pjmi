@@ -26,6 +26,8 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   let worker = null, ready = false, fallback = null;
   let raf = 0, sliceRequest = 0, timer = 0, destroyed = false, busy = false;
   let dirty = true, inkDirty = true, reset = true, trimNeeded = false;
+  let queuedPreview;
+  let moving = false, settleTimer, lastPaint = -Infinity;
   let slow = 0, fast = 0;
 
   historyCanvas.style.transformOrigin = '0 0';
@@ -60,6 +62,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
 
   function paintInk(f) {
     inkDirty = false;
+    if (!previews.size && !bridges.size && !inkArea) return;
     const [pw, ph] = framePixels(f);
     const moved = !inkFrame || f.x !== inkFrame.x || f.y !== inkFrame.y || f.zoom !== inkFrame.zoom ||
       f.ratio !== inkFrame.ratio || pw !== previewCanvas.width || ph !== previewCanvas.height;
@@ -111,7 +114,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     }
   }
 
-  function present(f, version, elapsed, source) {
+  function present(f, version, elapsed, source, region) {
     busy = false;
     if (destroyed) return;
     if (source) {
@@ -120,8 +123,14 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       if (historyCanvas.height !== ph) historyCanvas.height = ph;
       historyCanvas.style.width = f.width + 'px';
       historyCanvas.style.height = f.height + 'px';
-      display.globalCompositeOperation = 'copy';
-      display.drawImage(source, 0, 0);
+      if (region) {
+        display.globalCompositeOperation = 'source-over';
+        display.clearRect(...region);
+        display.drawImage(source, region[0], region[1]);
+      } else {
+        display.globalCompositeOperation = 'copy';
+        display.drawImage(source, 0, 0);
+      }
       displayed = f;
       projectLastFrame();
       tune(elapsed);
@@ -164,10 +173,20 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   }
 
   function flush() {
+    if (queuedPreview) {
+      setPreview(queuedPreview.id, queuedPreview);
+      queuedPreview = null;
+    }
     raf = 0;
     const f = frame();
     if (inkDirty) paintInk(f);
     if (busy || !ready || !dirty) return;
+    // CSS projects the previous image at display speed during gestures.
+    if (moving && performance.now() - lastPaint < (worker ? 50 : 100)) {
+      schedule();
+      return;
+    }
+    lastPaint = performance.now();
     if (trimNeeded) {
       trimNeeded = false;
       const padded = visibleBox(f, 128 / f.zoom);
@@ -221,7 +240,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
           useFallback();
         } else {
           try {
-            present(data.frame, data.revision, data.elapsed, data.bitmap);
+            present(data.frame, data.revision, data.elapsed, data.bitmap, data.region);
           } finally {
             data.bitmap?.close();
           }
@@ -246,6 +265,18 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     schedule();
   }
 
+  function setPreview(id, stroke) {
+      if (queuedPreview?.id === id) queuedPreview = null;
+      const previous = previews.get(id);
+      if (previous) damage(previous.box);
+      if (stroke) {
+        const box = boundsOf(stroke);
+        previews.set(id, { stroke, box });
+        damage(box);
+      } else if (!previews.delete(id)) return;
+      schedule();
+    }
+
   start();
   return {
     addStroke,
@@ -266,6 +297,11 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       schedule();
     },
     setView(camera) {
+      if (displayed) {
+        moving = true;
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => { moving = false; if (dirty) schedule(); }, 85);
+      }
       view = { x: camera.x, y: camera.y, zoom: camera.zoom };
       projectLastFrame();
       dirty = inkDirty = true;
@@ -282,16 +318,8 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       dirty = inkDirty = true;
       schedule();
     },
-    setPreview(id, stroke) {
-      const previous = previews.get(id);
-      if (previous) damage(previous.box);
-      if (stroke) {
-        const box = boundsOf(stroke);
-        previews.set(id, { stroke, box });
-        damage(box);
-      } else if (!previews.delete(id)) return;
-      schedule();
-    },
+    queuePreview(stroke) { queuedPreview = stroke; schedule(); },
+    setPreview,
     clearHistory() {
       index.clear();
       additions.clear();
@@ -306,6 +334,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     },
     destroy() {
       destroyed = true;
+      clearTimeout(settleTimer);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(sliceRequest);
       window.clearTimeout(timer);
