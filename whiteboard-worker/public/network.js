@@ -200,6 +200,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         break;
       case 'overview':
         for (const mark of data.marks) appendMap(mark);
+        if(data.limited) { notice='節省讀取中，全局地圖僅顯示快取與新筆跡'; status(); }
         mapLoading=data.more;
         if (data.more) mapTimer=setTimeout(loadMap,150);
         break;
@@ -209,7 +210,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         break;
       case 'quota': onQuota(data.left); break;
       case 'robot':
-        onQuota(data.left);
+        if(!data.paused) onQuota(data.left);
         robotReply?.(data);
         robotReply=null;
         break;

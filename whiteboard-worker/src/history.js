@@ -186,7 +186,13 @@ export class History {
     return ids.map(seq=>({...JSON.parse(found.get(seq)),seq}));
   }
 
-  overview(after,miniature) {
+  overview(after,miniature,cacheOnly=false) {
+    if(cacheOnly) {
+      const marks=[];
+      while(marks.length<48 && this.minis.has(after+1))
+        marks.push(JSON.parse(this.minis.get(++after)));
+      return {marks,more:this.minis.has(after+1),limited:true};
+    }
     const high=this.latest();
     const ids=high>50000
       ? Array.from(this.sql.exec('SELECT seq FROM strokes WHERE seq>? ORDER BY seq LIMIT 49',after),r=>r.seq)
@@ -206,6 +212,8 @@ export class History {
       const ids=this.select(after,through,PAGE_SIZE+1,box,cached);
       return {strokes:this.read(ids.slice(0,PAGE_SIZE)),after:ids.length>PAGE_SIZE?ids[PAGE_SIZE-1]:null};
     }
+    // Bound even a dense tile scan when every candidate is excluded.
+    const end=Math.min(through,after+1024);
     // Skip whole strokes already delivered for the previous completed view.
     const exclude = cached ? 'AND (s.x1 < ? OR s.y1 < ? OR s.x0 > ? OR s.y0 > ?)' : '';
     const seqs = new Set();
@@ -221,14 +229,14 @@ export class History {
             AND s.x1 >= ? AND s.y1 >= ? AND s.x0 <= ? AND s.y0 <= ?
           ${exclude}
           ORDER BY t.seq LIMIT ?`,
-          key, after, through, ...box, ...(cached || []), PAGE_SIZE + 1);
+          key, after, end, ...box, ...(cached || []), PAGE_SIZE + 1);
         for (const row of rows) seqs.add(row.seq);
       }
     }
     const sorted = [...seqs].sort((a, b) => a - b);
     const page = sorted.slice(0, PAGE_SIZE);
-    const next = sorted.length > PAGE_SIZE ? page[page.length - 1] : null;
-    if (!page.length) return { strokes: [], after: null };
+    const next = sorted.length > PAGE_SIZE ? page[page.length - 1] : end<through ? end : null;
+    if (!page.length) return { strokes: [], after: next };
     return { strokes:this.read(page), after:next };
   }
 }

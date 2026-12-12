@@ -109,7 +109,7 @@ byId('rejoin').onclick=()=>{
   onSeat({type:'connecting'});
   network.rejoin();
 };
-function onSeat({type,position,remaining}) {
+function onSeat({type,position,remaining,reason}) {
   clearInterval(countdown);
   if(type==='admitted') {
     gate.close();
@@ -131,9 +131,9 @@ function onSeat({type,position,remaining}) {
   chooser.close();
   const retry=type==='expired'||type==='duplicate';
   byId('rejoin').hidden=!retry;
-  byId('seat-title').textContent=type==='maintenance'?'白板暫停同步':type==='waiting'?'排隊第 '+position+' 位':
+  byId('seat-title').textContent=type==='maintenance'?(reason==='entry'?'暫停入場':'白板暫停同步'):type==='waiting'?'排隊第 '+position+' 位':
     type==='expired'?'本輪時間已到':type==='duplicate'?'此瀏覽器已有白板頁面':'正在重新連線';
-  byId('seat-info').textContent=type==='maintenance'?'今日資料讀取額度已用完。台灣時間 12 月 13 日早上 8 點後會自動重連，無需重新整理。':type==='waiting'?'目前 10 人已滿。輪到你時會自動進場，從入場開始計時 5 分鐘。':
+  byId('seat-info').textContent=type==='maintenance'?((reason==='entry'?'為保留線上使用者的繪圖額度，暫停新入場。':'已達每日讀取保護上限。')+'台灣時間下一個早上 8 點後會自動重連。'):type==='waiting'?'目前 10 人已滿。輪到你時會自動進場，從入場開始計時 5 分鐘。':
     type==='duplicate'?'請回到原頁面，或先關閉原頁面再排隊。':
     type==='expired'?'已釋出名額。想繼續畫，可以回到隊尾。':'網路恢復後會自動嘗試入場。';
   if(!gate.open) gate.showModal();
@@ -625,7 +625,7 @@ async function drawRobot(point) {
   if (run!==runId) return;
   if (!reply.job) {
     stopRobot();
-    estimate.textContent=reply.left===0?'今日額度已用完，請明天再試。':'尚未連線，請稍後重試。';
+    estimate.textContent=reply.paused?'為保留手繪額度，自動畫暫停至台灣時間早上 8 點。':reply.left===0?'今日額度已用完，請明天再試。':'尚未連線，請稍後重試。';
     bot.showModal();
     return;
   }

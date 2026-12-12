@@ -1,3 +1,4 @@
+import { ReadBudget } from './read-budget.js';
 import { DurableObject } from 'cloudflare:workers';
 import { History, overlaps, parseStroke, validBox, validId } from './history.js';
 
@@ -109,8 +110,9 @@ function send(ws, message) {
 export class Whiteboard extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.history = new History(ctx.storage);
-    this.colors = ctx.storage.sql;
+    this.meter=new ReadBudget(ctx.storage);
+    this.history = new History(this.meter);
+    this.colors = this.meter.sql;
     this.colors.exec('CREATE TABLE IF NOT EXISTS colors (token TEXT PRIMARY KEY, color TEXT NOT NULL)');
     this.colors.exec('CREATE TABLE IF NOT EXISTS board_epoch (id INTEGER PRIMARY KEY, epoch INTEGER NOT NULL)');
     this.colors.exec('INSERT OR IGNORE INTO board_epoch VALUES (1,1)');
@@ -145,9 +147,30 @@ export class Whiteboard extends DurableObject {
       if (!ip || state.ip===ip) send(ws,{type:'quota',left});
   }
 
+  pause(ws) {
+    send(ws,{type:'maintenance',reason:this.meter.level>=4?'reads':'entry',
+      remaining:86400000-Date.now()%86400000});
+    this.waiting.delete(ws);
+    this.sessions.delete(ws);
+    try { ws.close(4013,'Read budget'); } catch {}
+  }
+
+  protect() {
+    const level=this.meter.level;
+    if(level>=3) for(const ws of this.waiting.keys()) this.pause(ws);
+    if(level>=4) {
+      for(const ws of this.sessions.keys()) this.pause(ws);
+      this.previews.clear();
+    }
+    return level;
+  }
+
   async fetch(request) {
+    const level=this.protect();
+    if(level>=4 && request.method!=='GET') return new Response('Read budget',{status:503});
     if (request.method === 'POST' && new URL(request.url).pathname === '/admin/robot-reset') {
       const body=await request.json().catch(()=>null);
+      if(this.protect()>=4) return new Response(null,{status:503});
       const ip=address(body?.ip);
       if (body?.scope==='all') this.colors.exec('DELETE FROM robot_usage WHERE day=?',today());
       else if (body?.scope==='ip' && ip) this.colors.exec('DELETE FROM robot_usage WHERE ip=? AND day=?',ip,today());
@@ -156,7 +179,7 @@ export class Whiteboard extends DurableObject {
       return Response.json({ok:true});
     }
     if (request.method === 'POST' && new URL(request.url).pathname === '/admin/clear') {
-      this.epoch = this.ctx.storage.transactionSync(() => {
+      this.epoch = this.meter.transactionSync(() => {
         this.colors.exec('DELETE FROM tiles');
         this.colors.exec('DELETE FROM strokes');
         return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
@@ -179,6 +202,10 @@ export class Whiteboard extends DurableObject {
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
+    if(level>=3) {
+      this.pause(server);
+      return new Response(null,{status:101,webSocket:client});
+    }
     const state = sessionState();
     state.ip=address(request.headers.get('CF-Connecting-IP')) || 'unknown';
     state.visitor=visitor;
@@ -206,6 +233,7 @@ export class Whiteboard extends DurableObject {
   alarm() { return this.balance(); }
 
   balance() {
+    if(this.protect()>=4) return;
     const now=Date.now();
     for (const [ws,{state}] of this.sessions) {
       if (state.until>now) continue;
@@ -216,6 +244,7 @@ export class Whiteboard extends DurableObject {
     const queue=[...this.waiting].sort((a,b)=>a[1].ticket-b[1].ticket);
     let position=0;
     for(const [ws,state] of queue) {
+      if(this.meter.level>=3) { this.pause(ws); continue; }
       if (ws.readyState!==WebSocket.OPEN) { this.waiting.delete(ws); continue; }
       if (this.sessions.size>=SEATS) {
         position++;
@@ -261,6 +290,12 @@ export class Whiteboard extends DurableObject {
   }
 
   webSocketMessage(ws, raw) {
+    if(this.protect()>=4) return;
+    try { return this.handleMessage(ws,raw); }
+    finally { this.protect(); }
+  }
+
+  handleMessage(ws, raw) {
     const session = this.sessions.get(ws);
     if (!session) return;
     if (session.state.until<=Date.now()) return this.balance();
@@ -285,7 +320,7 @@ export class Whiteboard extends DurableObject {
         send(ws,{type:'overview',marks:[],more:true});
         return;
       }
-      send(ws,{type:'overview',...this.history.overview(msg.after,miniature)});
+      send(ws,{type:'overview',...this.history.overview(msg.after,miniature,this.meter.level>=1)});
       return;
     }
     if (msg.type==='quota') {
@@ -293,6 +328,10 @@ export class Whiteboard extends DurableObject {
       return;
     }
     if (msg.type==='robot') {
+      if(this.meter.level>=2) {
+        send(ws,{type:'robot',paused:true});
+        return;
+      }
       const ip=state.ip || 'unknown', day=today();
       const raster=msg.palette==='rgb565';
       const palette=raster?['#000000']:msg.palette ?? [msg.color];
@@ -304,7 +343,7 @@ export class Whiteboard extends DurableObject {
         return;
       }
       const job=crypto.randomUUID();
-      this.ctx.storage.transactionSync(()=>{
+      this.meter.transactionSync(()=>{
         this.colors.exec('DELETE FROM robot_usage WHERE day<?',day);
         this.colors.exec('DELETE FROM robot_jobs WHERE expires<?',Date.now());
         this.colors.exec('INSERT INTO robot_usage VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET used=used+1',ip,day);
