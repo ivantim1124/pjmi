@@ -25,7 +25,7 @@ export function parseStroke(input) {
   if (!input || !validId(input.id) || typeof input.color !== 'string'
     || !/^#[a-fA-F0-9]{6}$/.test(input.color) || !Number.isFinite(input.width)
     || input.width < 0.25 || input.width > 128 || !Array.isArray(input.points)
-    || input.points.length < 1 || input.points.length > 256) return null;
+    || input.points.length < 1 || input.points.length > (input.kind === 'hatch' ? 1200 : 256)) return null;
 
   const kind = input.kind;
   if (kind != null && !STROKE_KINDS.has(kind)) return null;

@@ -111,6 +111,7 @@ export function visibleBox(frame, padding = 0) {
 }
 
 const samples=new WeakMap();
+const hatches=new WeakMap();
 export function drawSwath(ctx,stroke,frame) {
   let image=samples.get(stroke);
   if(!image) {
@@ -147,13 +148,19 @@ export function drawStroke(ctx, stroke, frame, preview = false) {
     ctx.strokeStyle=stroke.color;
     ctx.lineWidth=stroke.width;
     ctx.lineCap='round';
-    ctx.beginPath();
-    for(let i=1;i<stroke.points.length;i+=2){
-      const a=stroke.points[i-1],b=stroke.points[i];
-      ctx.moveTo(a[0]-frame.x,a[1]-frame.y);
-      ctx.lineTo(b[0]-frame.x,b[1]-frame.y);
+    const [x,y]=stroke.points[0];
+    ctx.translate(x-frame.x,y-frame.y);
+    let path=hatches.get(stroke);
+    if (!path) {
+      path=new Path2D();
+      for(let i=1;i<stroke.points.length;i+=2){
+        const a=stroke.points[i-1],b=stroke.points[i];
+        path.moveTo(a[0]-x,a[1]-y);
+        path.lineTo(b[0]-x,b[1]-y);
+      }
+      hatches.set(stroke,path);
     }
-    ctx.stroke();
+    ctx.stroke(path);
     ctx.restore();
     return;
   }

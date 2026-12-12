@@ -40,10 +40,11 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   // Keep ink at screen size, but cache a border around mobile history.
   // Reuse that raster until a gesture moves past its border.
   function historyFrame(screen) {
-    if (!touch) return screen;
-    const padX=Math.ceil(width*.14), padY=Math.ceil(height*.14);
+    if (!touch && width*height>4500000) return screen;
+    const margin=touch ? .14 : .09;
+    const padX=Math.ceil(width*margin), padY=Math.ceil(height*margin);
     const w=width+padX*2,h=height+padY*2;
-    const ratio=moving ? Math.min(1.25,screen.ratio) :
+    const ratio=moving ? Math.min(touch?1.25:1.5,screen.ratio) :
       resolution(quality,adaptive,w,h);
     const cached=displayed;
     if (cached && cached.width===w && cached.height===h &&

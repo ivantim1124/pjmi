@@ -553,7 +553,7 @@ function trace() {
     sample.style.objectFit='contain';
     for(const line of paths) drawStroke(sampleCtx,line,{x:0,y:0});
     place.disabled = !paths.length;
-    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
+    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.10)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
   };
   tracer.postMessage(source);
 }
@@ -604,7 +604,17 @@ async function drawRobot(point) {
   const {x,y} = world(point), {w,h} = source;
   const scale = Number(byId('scale').value)*Math.min(size.width/w,size.height/h)/view.zoom;
 
-  const lines = paths, run=++runId;
+  // Round to 1/100 CSS pixel at placement scale. Even far from the origin,
+  // each serialized batch stays comfortably below the 24 KiB socket limit.
+  const precision = view.zoom > 1 ? 1000 : 100;
+  const coord = v => Math.round(limit(v,-LIMIT,LIMIT)*precision)/precision;
+  const lines = [], run=++runId;
+  for (const path of paths) {
+    const points=path.points.map(([u,v])=>[coord(x+(u-w/2)*scale),coord(y+(v-h/2)*scale)]);
+    const chunk=points.length>500 && JSON.stringify(points).length>23000 ? 500 : points.length;
+    for (let j=0;j<points.length;j+=chunk)
+      lines.push({...path,points:points.slice(j,j+chunk),width:limit(path.width*scale,.25,128)});
+  }
   progress.textContent='確認今日額度…';
   const reply=await network.startRobot([...new Set(lines.map(line=>line.color))],lines.length);
   if (run!==runId) return;
@@ -628,17 +638,16 @@ async function drawRobot(point) {
     }
     if (!stroke) {
       const line=lines[i];
-      const points=line.points.map(([u,v])=>[limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
-      stroke={...line,id:newId(),width:limit(line.width*scale,.25,128),points};
+      stroke={...line,id:newId()};
       robotStroke=stroke.id;
       phase=0;
     }
     phase++;
-    if (phase<4) {
-      const end=2*Math.ceil(stroke.points.length*phase/8);
+    if (phase<2) {
+      const end=2*Math.ceil(stroke.points.length/4);
       const partial={...stroke,points:stroke.points.slice(0,end)};
       renderer.setPreview(stroke.id,partial);
-      if (phase===2) network.preview(partial,reply.job);
+      if (stroke.points.length<300) network.preview(partial,reply.job);
       return;
     }
     renderer.setPreview(stroke.id,stroke);
@@ -648,6 +657,6 @@ async function drawRobot(point) {
     progress.textContent = '繪製中 '+(++i)+' / '+lines.length;
 
   }
-  robotTimer = setInterval(step,40);
+  robotTimer = setInterval(step,50);
   step();
 }

@@ -81,9 +81,9 @@ self.onmessage = ({data:{pixels,w,h}}) => {
   outline.sort((a,b)=>b.length-a.length);
   const sketch=[];
   for(const path of outline){
-    for(let i=0;i<path.length-1 && sketch.length<28;i+=140)
-      sketch.push({points:path.slice(i,i+141),width:1,color:inks.at(-1).color});
-    if(sketch.length>=28) break;
+    for(let i=0;i<path.length-1 && sketch.length<16;i+=254)
+      sketch.push({points:path.slice(i,i+255),width:1,color:inks.at(-1).color});
+    if(sketch.length>=16) break;
   }
   // Hatch each colour with back-and-forth diagonal strokes. Each pair is a
   // separate pen-down / pen-up, so gaps between disconnected regions stay clear.
@@ -105,11 +105,13 @@ self.onmessage = ({data:{pixels,w,h}}) => {
         start=x;prev=label;
       }
     }
+    // Keep the old geometry budget, but group more same-colour moves per message.
+    if(groups.reduce((n,g)=>n+Math.ceil(g.length/240),0)>212) continue;
     const output=sketch.slice();
     for(const ink of inks){
       const points=groups[ink.index];
-      for(let i=0;i<points.length;i+=240)
-        output.push({kind:'hatch',points:points.slice(i,i+240),color:ink.color,width:gap/norm+0.85});
+      for(let i=0;i<points.length;i+=1200)
+        output.push({kind:'hatch',points:points.slice(i,i+1200),color:ink.color,width:gap/norm+0.85});
     }
     if(output.length<=240) { self.postMessage(output); break; }
   }
