@@ -274,3 +274,8 @@ button:enabled:active, summary:active { background: var(--brand-soft); color: va
 .admin input,.admin select,.admin button { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
 .admin button { background:var(--brand); color:var(--surface); }
 .admin a,#bot a { color:var(--brand); }
+
+#map-toggle { width:100%; min-height:32px; color:var(--brand); font-size:13px; }
+.atlas.expanded { z-index:2; }
+.atlas.expanded #map { width:min(600px,calc(100vw - 40px),max(120px,calc((100dvh - 230px) * 1.66))); height:auto; }
+.atlas.expanded small { display:block; }

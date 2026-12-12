@@ -115,8 +115,9 @@
       </form>
     </dialog>
     <div class="atlas">
-      <canvas id="map" width="320" height="192" aria-label="位置地圖，點選可移動畫布"></canvas>
-      <small>框線是自己 · 圓點是其他人</small>
+      <button id="map-toggle" aria-expanded="false" aria-controls="map">放大全局圖</button>
+      <canvas id="map" width="320" height="192" aria-label="全局繪圖地圖，點選可移動畫布"></canvas>
+      <small>全局圖 · 方框是目前視野</small>
     </div>
     <aside class="status" aria-label="同步狀態與視野中心">
       <span id="connection" data-state="connecting" role="status">連線中</span>

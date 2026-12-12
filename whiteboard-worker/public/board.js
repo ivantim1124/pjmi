@@ -1,3 +1,4 @@
+import { createOverview } from './overview.js';
 import { connectBoard } from './network.js';
 import { createRenderer } from './render.js';
 
@@ -17,40 +18,62 @@ try {
 } catch {}
 const peers = new Map();
 const map = byId('map'), ctx = map.getContext('2d');
-let mapScale = 1, mapTimer;
+const overview = createOverview();
+let mapScale = 1, mapTimer, mapX=0, mapY=0;
 function refreshMap() {
   if (mapTimer) return;
   mapTimer = setTimeout(() => {
     mapTimer = null;
     const w = size.width/view.zoom, h = size.height/view.zoom;
     const x = view.x+w/2, y = view.y+h/2;
-    let dx = Math.max(w,Math.abs(x)+w/2), dy = Math.max(h,Math.abs(y)+h/2);
+    const bounds=overview.bounds;
+    let left=Math.min(view.x,bounds?.left ?? view.x);
+    let right=Math.max(view.x+w,bounds?.right ?? view.x+w);
+    let top=Math.min(view.y,bounds?.top ?? view.y);
+    let bottom=Math.max(view.y+h,bounds?.bottom ?? view.y+h);
     for (const {box:[a,b,c,d]} of peers.values()) {
-      dx = Math.max(dx,Math.abs((a+c)/2)); dy = Math.max(dy,Math.abs((b+d)/2));
+      left=Math.min(left,(a+c)/2); right=Math.max(right,(a+c)/2);
+      top=Math.min(top,(b+d)/2); bottom=Math.max(bottom,(b+d)/2);
     }
-    mapScale = Math.min(144/dx,82/dy);
+    mapX=(left+right)/2; mapY=(top+bottom)/2;
+    mapScale=Math.min(294/(right-left),166/(bottom-top));
     ctx.clearRect(0,0,320,192);
     ctx.save(); ctx.translate(160,96);
-    ctx.fillStyle='#a3b2b2';ctx.fillRect(-9,-1,18,2);ctx.fillRect(-1,-9,2,18);
-    ctx.strokeStyle=color;ctx.lineWidth=3;
-    ctx.strokeRect(x*mapScale-Math.max(4,w*mapScale/2),y*mapScale-Math.max(4,h*mapScale/2),Math.max(8,w*mapScale),Math.max(8,h*mapScale));
+    overview.paint(ctx,mapX,mapY,mapScale);
+    const rw=Math.max(8,w*mapScale), rh=Math.max(8,h*mapScale);
+    const rect=[(x-mapX)*mapScale-rw/2,(y-mapY)*mapScale-rh/2,rw,rh];
+    ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.strokeRect(...rect);
+    ctx.strokeStyle='#0d7377';ctx.lineWidth=2.5;ctx.strokeRect(...rect);
     for(const {box:[a,b,c,d],color:tint} of peers.values()){
-      ctx.fillStyle=tint||'#58696e';ctx.beginPath();ctx.arc((a+c)*mapScale/2,(b+d)*mapScale/2,7,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=tint||'#58696e';ctx.beginPath();ctx.arc(((a+c)/2-mapX)*mapScale,((b+d)/2-mapY)*mapScale,5,0,Math.PI*2);ctx.fill();
     }
     ctx.restore();
   },100);
 }
+const mapToggle=byId('map-toggle');
+function expandMap(open) {
+  map.parentElement.classList.toggle('expanded',open);
+  mapToggle.setAttribute('aria-expanded',String(open));
+  mapToggle.textContent=open?'收合全局圖':'放大全局圖';
+  map.width=open?960:320;
+  map.height=open?576:192;
+  const ratio=map.width/320;
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  refreshMap();
+}
+mapToggle.onclick=()=>expandMap(mapToggle.getAttribute('aria-expanded')==='false');
 map.onclick = e => {
   const rect=map.getBoundingClientRect();
   const x = (e.clientX-rect.left)*320/rect.width-160;
   const y = (e.clientY-rect.top)*192/rect.height-96;
-  let target = {x:x/mapScale,y:y/mapScale}, distance = 20;
+  let target = {x:mapX+x/mapScale,y:mapY+y/mapScale}, distance = 20;
   for (const {box:[a,b,c,d]} of peers.values()) {
     const point = {x:(a+c)/2,y:(b+d)/2};
-    const delta = Math.hypot(point.x*mapScale-x,point.y*mapScale-y);
+    const delta = Math.hypot((point.x-mapX)*mapScale-x,(point.y-mapY)*mapScale-y);
     if (delta < distance) { target = point; distance = delta; }
   }
   zoomAt(center(),view.zoom,target);
+  if (map.width>320) expandMap(false);
 };
 const toolMenus = [...document.querySelectorAll('[data-tool-menu]')];
 const stickerMenu = document.querySelector('[data-sticker-menu]');
@@ -73,12 +96,15 @@ function stateChanged(state, count, pending, notice) {
   byId('presence').textContent = count == null ? '—' : String(count);
 }
 const network = connectBoard({
+  onMapInk(mark) { overview.add(mark); refreshMap(); },
   onQuota(left) {
     byId('quota').textContent = '此 IP 今日剩餘 '+left+' / 10 次';
   },
   resetBoard() {
     stopRobot();
     active = null;
+    overview.clear();
+    refreshMap();
     renderer.clearHistory();
   },
   identity, onColor:selectColor,

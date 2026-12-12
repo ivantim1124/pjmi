@@ -4,7 +4,7 @@ import { History, overlaps, parseStroke, validBox, validId } from './history.js'
 const MAX_SOCKETS = 512;
 const MAX_MESSAGE = 24 * 1024;
 const LIMITS = {
-  location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
+  overview: [8, 12], location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
   view: [6, 12], more: [20, 40], allCommits: [80, 120],
 };
 
@@ -56,6 +56,15 @@ export default {
     return env.BOARD.get(env.BOARD.idFromName('public')).fetch(request);
   },
 };
+
+// Bound the geometry sent for off-screen ink. Preserve both endpoints.
+function miniature(seq, stroke) {
+  const {points,kind,width,color,size,sticker}=stroke;
+  const n=Math.min(40,points.length);
+  const path=points.length===n ? points : Array.from({length:n},(_,i)=>
+    points[Math.round(i*(points.length-1)/(n-1))]);
+  return {seq,kind,width,color,size,sticker,points:path};
+}
 
 function sessionState() {
   return { box: null, request: -1, after: null, through: 0, preview: null };
@@ -186,6 +195,17 @@ export class Whiteboard extends DurableObject {
       return;
     }
     const { state, budgets } = session;
+    if (msg.type==='overview') {
+      if (msg.epoch!==this.epoch || !Number.isSafeInteger(msg.after) || msg.after<0) return;
+      if (!consume(budgets,'overview')) {
+        send(ws,{type:'overview',marks:[],more:true});
+        return;
+      }
+      const rows=this.colors.exec('SELECT seq,body FROM strokes WHERE seq>? ORDER BY seq LIMIT 49',msg.after).toArray();
+      const marks=rows.slice(0,48).map(row=>miniature(row.seq,JSON.parse(row.body)));
+      send(ws,{type:'overview',marks,more:rows.length>48});
+      return;
+    }
     if (msg.type==='quota') {
       send(ws,{type:'quota',left:this.quota(state.ip || 'unknown')});
       return;
@@ -294,7 +314,11 @@ export class Whiteboard extends DurableObject {
       send(ws, { type: 'error', code: 'conflict', id });
       return;
     }
-    if (!result.duplicate) this.publish(ws, box, { type: 'commit', stroke: { ...stroke, seq: result.seq } });
+    if (!result.duplicate) {
+      this.publish(ws, box, { type: 'commit', stroke: { ...stroke, seq: result.seq } });
+      const update=JSON.stringify({type:'mapInk',mark:miniature(result.seq,stroke)});
+      for (const peer of this.sessions.keys()) send(peer,update);
+    }
     send(ws, { type: 'ack', id, seq: result.seq });
   }
 

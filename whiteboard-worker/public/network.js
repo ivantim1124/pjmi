@@ -20,8 +20,18 @@ function openOutbox() {
   });
 }
 
-export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
+export function connectBoard({ onMapInk, onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
+  let mapSeq=0, mapLoading=true, mapTimer;
+  function loadMap() {
+    mapLoading=true;
+    send({type:'overview',after:mapSeq,epoch});
+  }
+  function appendMap(mark) {
+    if (mark.seq<=mapSeq) return;
+    onMapInk(mark);
+    mapSeq=mark.seq;
+  }
   let robotReply;
   let epoch = 1, synced = false;
   try { epoch = Number(localStorage.boardEpoch) || 1; } catch {}
@@ -157,6 +167,15 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
     let data;
     try { data = JSON.parse(message); } catch { return; }
     switch (data.type) {
+      case 'overview':
+        for (const mark of data.marks) appendMap(mark);
+        mapLoading=data.more;
+        if (data.more) mapTimer=setTimeout(loadMap,150);
+        break;
+      case 'mapInk':
+        // While paging, the next ordered page also includes new commits.
+        if (!mapLoading) appendMap(data.mark);
+        break;
       case 'quota': onQuota(data.left); break;
       case 'robot':
         onQuota(data.left);
@@ -172,6 +191,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
           clearTimeout(pageTimer);
           commitTimer = waitingId = null;
           for (const id of remote.keys()) dropRemote(id);
+          mapSeq=0;
           resetBoard();
           for (const [id,entry] of pending) {
             if ((entry.epoch ?? 1) < epoch) {
@@ -184,6 +204,8 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
           status();
         }
         retry = 0;
+        clearTimeout(mapTimer);
+        loadMap();
         synced = true;
         flush();
         break;
@@ -268,6 +290,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
       if (ws !== socket) return;
       clearInterval(heartbeat);
       clearTimeout(handshakeTimer);
+      clearTimeout(mapTimer);
       synced = false;
       robotReply?.({});
       robotReply=null;
