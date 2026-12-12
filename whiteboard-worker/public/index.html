@@ -93,9 +93,9 @@
     </div>
     <dialog id="bot">
       <h2>繪畫機器人</h2>
-      <p>原始檔在本機處理，轉換後的彩色圖像會公開同步並保存。</p>
+      <p>原始檔在本機處理，產生的筆畫會公開同步並保存。</p>
       <input id="photo" type="file" accept="image/png,image/jpeg,image/webp" aria-label="選擇 PNG、JPEG 或 WebP 圖片">
-      <p>依原圖逐行上色，保留文字、細線和填色。</p>
+      <p>先勾勒輪廓，再依原圖取色，用斜線分區上色。</p>
       <p id="quota" role="status"></p>
       <canvas id="sample" width="640" height="360"></canvas>
       <label>繪圖大小 <select id="scale"><option value=".3">小</option><option value=".55" selected>中</option><option value=".8">大</option></select></label>

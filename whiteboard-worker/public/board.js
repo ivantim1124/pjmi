@@ -1,4 +1,4 @@
-import { drawSwath } from './render-core.js';
+import { drawStroke } from './render-core.js';
 import { createOverview } from './overview.js';
 import { connectBoard } from './network.js';
 import { createRenderer } from './render.js';
@@ -469,13 +469,18 @@ const bot = byId('bot'), sample = byId('sample'), sampleCtx = sample.getContext(
 const photo = byId('photo'), place = byId('place'), estimate = byId('estimate');
 const job = byId('job'), progress = byId('progress');
 let paths = [], source, tracer, placing = false, robotTimer, selection = 0;
-let runId=0, currentJob;
+let runId=0, currentJob, robotStroke;
 byId('robot').onclick = () => {
   network.quota();
   bot.showModal();
 };
 byId('dismiss').onclick = () => bot.close();
 function stopRobot() {
+  if (robotStroke) {
+    renderer.setPreview(robotStroke,null);
+    network.cancel(robotStroke);
+    robotStroke=null;
+  }
   currentJob=null;
   runId++;
   clearInterval(robotTimer);
@@ -503,7 +508,7 @@ function trace() {
     sample.height=h;
     sample.style.maxHeight='38dvh';
     sample.style.objectFit='contain';
-    for(const line of paths) drawSwath(sampleCtx,line,{x:0,y:0});
+    for(const line of paths) drawStroke(sampleCtx,line,{x:0,y:0});
     place.disabled = !paths.length;
     estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
   };
@@ -551,7 +556,7 @@ async function drawRobot(point) {
 
   const lines = paths, run=++runId;
   progress.textContent='確認今日額度…';
-  const reply=await network.startRobot('rgb565',lines.length);
+  const reply=await network.startRobot([...new Set(lines.map(line=>line.color))],lines.length);
   if (run!==runId) return;
   if (!reply.job) {
     stopRobot();
@@ -560,7 +565,7 @@ async function drawRobot(point) {
     return;
   }
   currentJob=reply.job;
-  let i = 0;
+  let i = 0, stroke, phase=0;
   function step() {
     if (i===lines.length) {
       if (!network.jobPending(reply.job)) stopRobot();
@@ -571,13 +576,28 @@ async function drawRobot(point) {
       progress.textContent = '等待同步 · '+i+' / '+lines.length;
       return;
     }
-    const points = lines[i].points.map(([u,v]) => [limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
-    const stroke = {...lines[i],id:newId(),color:'#000000',width:1,points};
+    if (!stroke) {
+      const line=lines[i];
+      const points=line.points.map(([u,v])=>[limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
+      stroke={...line,id:newId(),width:limit(line.width*scale,.25,128),points};
+      robotStroke=stroke.id;
+      phase=0;
+    }
+    phase++;
+    if (phase<4) {
+      const end=2*Math.ceil(stroke.points.length*phase/8);
+      const partial={...stroke,points:stroke.points.slice(0,end)};
+      renderer.setPreview(stroke.id,partial);
+      if (phase===2) network.preview(partial,reply.job);
+      return;
+    }
     renderer.setPreview(stroke.id,stroke);
     network.commit(stroke,reply.job);
+    robotStroke=null;
+    stroke=null;
     progress.textContent = '繪製中 '+(++i)+' / '+lines.length;
 
   }
-  robotTimer = setInterval(step,160);
+  robotTimer = setInterval(step,40);
   step();
 }

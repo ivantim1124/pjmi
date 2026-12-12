@@ -60,6 +60,11 @@ export default {
 // Bound the geometry sent for off-screen ink. Preserve both endpoints.
 function miniature(seq, stroke) {
   const {points,kind,width,color,size,sticker}=stroke;
+  if(kind==='hatch') {
+    const pairs=[];
+    for(let i=0;i<points.length;i+=2*Math.ceil(points.length/60)) pairs.push(points[i],points[i+1]);
+    return {seq,kind,points:pairs,width,color};
+  }
   if(kind==='swath') {
     const raw=atob(stroke.data), cols=Math.min(96,stroke.cols), rows=Math.min(3,stroke.rows);
     let data='';
@@ -224,7 +229,7 @@ export class Whiteboard extends DurableObject {
       const raster=msg.palette==='rgb565';
       const palette=raster?['#000000']:msg.palette ?? [msg.color];
       if (!state.color || msg.epoch!==this.epoch || !Array.isArray(palette) ||
-          !palette.length || palette.length>12 ||
+          !palette.length || palette.length>32 ||
           !palette.every(c=>typeof c==='string' && /^#[a-f0-9]{6}$/.test(c)) ||
           !Number.isInteger(msg.count) || msg.count<1 || msg.count>240 || !this.quota(ip)) {
         send(ws,{type:'robot',left:this.quota(ip)});
@@ -284,9 +289,9 @@ export class Whiteboard extends DurableObject {
     const parsed = parseStroke(msg.stroke);
     const robot = msg.job != null;
     const raster=parsed?.stroke.kind==='swath';
-    const allowed = robot && msg.type==='commit' && parsed && (raster || !parsed.stroke.kind) && validId(msg.job) &&
+    const allowed = robot && parsed && (raster ? msg.type==='commit' : !parsed.stroke.kind || parsed.stroke.kind==='hatch') && validId(msg.job) &&
       this.colors.exec('SELECT 1 FROM robot_jobs WHERE id=? AND ip=? AND instr(color,?)>0 AND epoch=? AND remaining>0 AND expires>?',msg.job,state.ip || 'unknown',raster?'rgb565':parsed.stroke.color,this.epoch,Date.now()).toArray().length;
-    if (!parsed || (robot ? !allowed : raster || !state.color || parsed.stroke.color !== state.color)) {
+    if (!parsed || (robot ? !allowed : raster || parsed.stroke.kind==='hatch' || !state.color || parsed.stroke.color !== state.color)) {
       send(ws, { type: 'error', code: 'invalid', id });
       return;
     }

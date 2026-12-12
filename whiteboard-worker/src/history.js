@@ -2,7 +2,7 @@ const TILE_SIZES = [1024, 8192, 65536, 1048576];
 const PAGE_SIZE = 24;
 export const MAX_EDGE = TILE_SIZES[TILE_SIZES.length - 1];
 export const MAX_COORDINATE = 1e12;
-const STROKE_KINDS = new Set(['pen', 'erase', 'line', 'rect', 'ellipse', 'triangle', 'sticker', 'swath']);
+const STROKE_KINDS = new Set(['pen', 'erase', 'line', 'rect', 'ellipse', 'triangle', 'sticker', 'swath', 'hatch']);
 const STICKERS = new Set(['star', 'heart', 'sparkle', 'smile']);
 
 export function validBox(box) {
@@ -29,6 +29,7 @@ export function parseStroke(input) {
 
   const kind = input.kind;
   if (kind != null && !STROKE_KINDS.has(kind)) return null;
+  if (kind==='hatch' && input.points.length%2) return null;
   const shape = ['line', 'rect', 'ellipse', 'triangle'].includes(kind);
   if (shape && input.points.length !== 2) return null;
   if (kind === 'sticker' && (!STICKERS.has(input.sticker) || input.points.length !== 1

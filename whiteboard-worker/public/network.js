@@ -382,8 +382,8 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
       status();
       return false;
     },
-    preview(stroke) {
-      if (socket?.bufferedAmount < 65536) send({ type: 'preview', epoch, stroke });
+    preview(stroke,job) {
+      if (socket?.bufferedAmount < 65536) send({ type: 'preview', job, epoch, stroke });
     },
     cancel(id) { send({ type: 'cancel', id }); },
     commit(stroke,job) {

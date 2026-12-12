@@ -142,6 +142,21 @@ export function drawSwath(ctx,stroke,frame) {
 }
 
 export function drawStroke(ctx, stroke, frame, preview = false) {
+  if(stroke.kind==='hatch') {
+    ctx.save();
+    ctx.strokeStyle=stroke.color;
+    ctx.lineWidth=stroke.width;
+    ctx.lineCap='round';
+    ctx.beginPath();
+    for(let i=1;i<stroke.points.length;i+=2){
+      const a=stroke.points[i-1],b=stroke.points[i];
+      ctx.moveTo(a[0]-frame.x,a[1]-frame.y);
+      ctx.lineTo(b[0]-frame.x,b[1]-frame.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   if(stroke.kind==='swath') return drawSwath(ctx,stroke,frame);
   const pts = stroke.points;
   if (!pts.length) return;
