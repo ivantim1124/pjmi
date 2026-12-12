@@ -37,7 +37,7 @@
       <h1>共享白板</h1>
     </div>
     <div class="header-actions">
-      <span class="online" title="目前開啟白板的連線數"><svg aria-hidden="true"><use href="#people-icon"/></svg><span><b id="presence">⋯</b> 人在線</span></span>
+      <output id="clock" aria-label="本輪剩餘時間"></output><span class="online" title="目前開啟白板的連線數"><svg aria-hidden="true"><use href="#people-icon"/></svg><span><b id="presence">⋯</b> / 10 人</span></span>
       <details class="settings">
         <summary aria-label="白板設定與操作說明" title="白板設定與操作說明"><svg aria-hidden="true"><use href="#settings-icon"/></svg></summary>
         <section class="popover" aria-labelledby="settings-title">
@@ -104,6 +104,11 @@
       <footer><button id="dismiss">取消</button><button id="place" disabled>選擇繪圖位置</button></footer>
     </dialog>
     <div id="job" hidden><span id="progress" role="status"></span><button id="stop">停止</button></div>
+    <dialog id="gate">
+      <h2 id="seat-title">連線中</h2>
+      <p id="seat-info" role="status">每輪 5 分鐘，最多 10 人同時繪圖。</p>
+      <button id="rejoin" hidden>重新排隊</button>
+    </dialog>
     <dialog id="choose">
       <form method="dialog">
         <h2>選擇你的畫筆顏色</h2>

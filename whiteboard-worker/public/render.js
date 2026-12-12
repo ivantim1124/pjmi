@@ -12,6 +12,7 @@ function resolution(mode, adaptive, width, height) {
 }
 
 export function createRenderer(historyCanvas, previewCanvas, onEviction) {
+  const touch = navigator.maxTouchPoints>0;
   const display = historyCanvas.getContext('2d');
   const ink = previewCanvas.getContext('2d');
   const index = new StrokeIndex();
@@ -34,6 +35,25 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
 
   function frame() {
     return { ...view, width, height, ratio: resolution(quality, adaptive, width, height) };
+  }
+
+  // Keep ink at screen size, but cache a border around mobile history.
+  // Reuse that raster until a gesture moves past its border.
+  function historyFrame(screen) {
+    if (!touch) return screen;
+    const padX=Math.ceil(width*.14), padY=Math.ceil(height*.14);
+    const w=width+padX*2,h=height+padY*2;
+    const ratio=moving ? Math.min(1.25,screen.ratio) :
+      resolution(quality,adaptive,w,h);
+    const cached=displayed;
+    if (cached && cached.width===w && cached.height===h &&
+        cached.x<=view.x && cached.y<=view.y &&
+        cached.x+w/cached.zoom>=view.x+width/view.zoom &&
+        cached.y+h/cached.zoom>=view.y+height/view.zoom &&
+        ((moving && Math.abs(Math.log(view.zoom/cached.zoom))<.25) ||
+         (cached.zoom===view.zoom && cached.ratio===ratio))) return cached;
+    return {...screen,width:w,height:h,ratio,
+      x:view.x-padX/view.zoom,y:view.y-padY/view.zoom};
   }
 
   function projectLastFrame() {
@@ -134,7 +154,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       }
       displayed = f;
       projectLastFrame();
-      tune(elapsed);
+      if (!moving) tune(elapsed);
     }
     for (const [id, bridge] of bridges) {
       if (bridge.revision <= version) {
@@ -179,9 +199,14 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       queuedPreview = null;
     }
     raf = 0;
-    const f = frame();
-    if (inkDirty) paintInk(f);
+    const screen = frame();
+    if (inkDirty) paintInk(screen);
     if (busy || !ready || !dirty) return;
+    const f=historyFrame(screen);
+    if (f===displayed && !reset && !additions.size && !removals.size && !removedBoxes.length) {
+      dirty=false;
+      return;
+    }
     // CSS projects the previous image at display speed during gestures.
     if (moving && performance.now() - lastPaint < (worker ? 50 : 100)) {
       schedule();
@@ -301,7 +326,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       if (displayed) {
         moving = true;
         clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => { moving = false; if (dirty) schedule(); }, 85);
+        settleTimer = setTimeout(() => { moving = false; dirty=true; schedule(); }, 120);
       }
       view = { x: camera.x, y: camera.y, zoom: camera.zoom };
       projectLastFrame();

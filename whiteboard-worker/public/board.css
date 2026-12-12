@@ -278,3 +278,11 @@ button:enabled:active, summary:active { background: var(--brand-soft); color: va
 .atlas.expanded { z-index:2; }
 .atlas.expanded #map { width:min(600px,calc(100vw - 40px),max(120px,calc((100dvh - 230px) * 1.66))); height:auto; }
 .atlas.expanded small { display:block; }
+#gate { width:min(340px,92%); padding:24px; color:var(--ink); border:1px solid var(--line); border-radius:14px; }
+#gate::backdrop { background:rgb(241 245 244 / 96%); }
+#gate h2 { font-size:21px; }
+#gate p { margin:12px 0; color:var(--secondary); }
+#rejoin { background:var(--brand); color:var(--surface); width:100%; }
+#rejoin[hidden] { display:none; }
+#clock { font:600 14px var(--mono); color:var(--brand); }
+@media(max-width:390px){.online svg { display:none; } .online {font-size:12px} .identity h1 {font-size:15px} }

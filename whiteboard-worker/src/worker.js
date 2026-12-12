@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { History, overlaps, parseStroke, validBox, validId } from './history.js';
 
-const MAX_SOCKETS = 512;
+const MAX_SOCKETS = 110;
+const SEATS = 10, TURN = 300000;
 const MAX_MESSAGE = 24 * 1024;
 const LIMITS = {
   overview: [8, 12], location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
@@ -105,6 +106,8 @@ export class Whiteboard extends DurableObject {
     this.colors.exec('CREATE TABLE IF NOT EXISTS robot_jobs (id TEXT PRIMARY KEY, ip TEXT, color TEXT, remaining INTEGER, expires INTEGER, epoch INTEGER)');
     this.colors.exec('CREATE INDEX IF NOT EXISTS usage_day ON robot_usage(day)');
     this.colors.exec('CREATE INDEX IF NOT EXISTS jobs_expiry ON robot_jobs(expires)');
+    this.colors.exec('CREATE TABLE IF NOT EXISTS turns (visitor TEXT PRIMARY KEY, until_ms INTEGER)');
+    this.waiting = new Map();
     this.sessions = new Map();
     this.previews = new Map();
     this.budgets = new Map();
@@ -112,6 +115,8 @@ export class Whiteboard extends DurableObject {
     for (const ws of ctx.getWebSockets()) {
       if (ws.readyState !== WebSocket.OPEN) continue;
       const state = ws.deserializeAttachment() || sessionState();
+      if (!state.visitor) { ws.close(4001,'Update required'); continue; }
+      if (!state.until) { this.waiting.set(ws,state); continue; }
       this.sessions.set(ws, { state, budgets: new Map() });
       if (state.preview) this.previews.set(state.preview.id, ws);
     }
@@ -153,22 +158,72 @@ export class Whiteboard extends DurableObject {
       return Response.json({epoch:this.epoch,connections:this.sessions.size});
     }
     if (request.method !== 'GET') return new Response(null,{status:405});
-    if (this.sessions.size >= MAX_SOCKETS) {
+    const visitor=new URL(request.url).searchParams.get('visitor');
+    if (!visitor || !/^[a-f0-9]{32}$/.test(visitor)) return new Response('Reload board',{status:400});
+    if (this.sessions.size+this.waiting.size >= MAX_SOCKETS) {
       return new Response('Board is busy', { status: 503, headers: { 'Retry-After': '5' } });
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     const state = sessionState();
     state.ip=address(request.headers.get('CF-Connecting-IP')) || 'unknown';
-    server.serializeAttachment(state);
-    this.sessions.set(server, { state, budgets: new Map() });
-    send(server,{type:'quota',left:this.quota(state.ip)});
-    send(server,{type:'epoch',epoch:this.epoch});
-    this.presence();
-    for (const [peer, session] of this.sessions) {
-      if (peer !== server && session.state.location) send(server, session.state.location);
+    state.visitor=visitor;
+    for (const {state:other} of this.sessions.values()) {
+      if (other.visitor===visitor) {
+        send(server,{type:'duplicate'});
+        server.close(4003,'Already active');
+        return new Response(null,{status:101,webSocket:client});
+      }
     }
-    return new Response(null, { status: 101, webSocket: client });
+    for (const queued of this.waiting.values()) {
+      if (queued.visitor===visitor) {
+        send(server,{type:'duplicate'});
+        server.close(4003,'Already waiting');
+        return new Response(null,{status:101,webSocket:client});
+      }
+    }
+    state.ticket=Math.max(Date.now(),...Array.from(this.waiting.values(),s=>s.ticket+1));
+    server.serializeAttachment(state);
+    this.waiting.set(server,state);
+    this.balance();
+    return new Response(null,{status:101,webSocket:client});
+  }
+
+  alarm() { return this.balance(); }
+
+  balance() {
+    const now=Date.now();
+    for (const [ws,{state}] of this.sessions) {
+      if (state.until>now) continue;
+      send(ws,{type:'expired'});
+      this.disconnect(ws,false);
+      try { ws.close(4002,'Turn ended'); } catch {}
+    }
+    const queue=[...this.waiting].sort((a,b)=>a[1].ticket-b[1].ticket);
+    let position=0;
+    for(const [ws,state] of queue) {
+      if (ws.readyState!==WebSocket.OPEN) { this.waiting.delete(ws); continue; }
+      if (this.sessions.size>=SEATS) {
+        position++;
+        if(state.position!==position) send(ws,{type:'waiting',position});
+        state.position=position;
+        continue;
+      }
+      this.waiting.delete(ws);
+      this.colors.exec('DELETE FROM turns WHERE until_ms<=?',now);
+      this.colors.exec('INSERT OR IGNORE INTO turns VALUES (?,?)',state.visitor,now+TURN);
+      state.until=this.colors.exec('SELECT until_ms FROM turns WHERE visitor=?',state.visitor).one().until_ms;
+      ws.serializeAttachment(state);
+      this.sessions.set(ws,{state,budgets:new Map()});
+      send(ws,{type:'admitted',remaining:state.until-now});
+      send(ws,{type:'quota',left:this.quota(state.ip)});
+      send(ws,{type:'epoch',epoch:this.epoch});
+      for(const [peer,session] of this.sessions)
+        if(peer!==ws && session.state.location) send(ws,session.state.location);
+    }
+    this.presence();
+    const next=Math.min(...Array.from(this.sessions.values(),s=>s.state.until));
+    if (Number.isFinite(next)) return this.ctx.storage.setAlarm(next);
   }
 
   presence() {
@@ -194,6 +249,7 @@ export class Whiteboard extends DurableObject {
   webSocketMessage(ws, raw) {
     const session = this.sessions.get(ws);
     if (!session) return;
+    if (session.state.until<=Date.now()) return this.balance();
     if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) {
       ws.close(1009, 'Message too large');
       return;
@@ -368,7 +424,9 @@ export class Whiteboard extends DurableObject {
     send(ws, { type: 'page', request, ...page });
   }
 
-  disconnect(ws) {
+  disconnect(ws,refill=true) {
+    if (this.waiting.delete(ws)) return this.balance();
+    if (!this.sessions.has(ws)) return;
     const session = this.sessions.get(ws);
     // After hibernation the runtime may already have removed the closing
     // socket from getWebSockets(). Remaining peers still need the updated count.
@@ -376,7 +434,7 @@ export class Whiteboard extends DurableObject {
     if (state) this.clearPreview(ws, state);
     this.sessions.delete(ws);
     if (state?.location) for (const peer of this.sessions.keys()) send(peer, {type:'location',id:state.location.id});
-    this.presence();
+    if (refill) return this.balance();
   }
 
   webSocketClose(ws) {

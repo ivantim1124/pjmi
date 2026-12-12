@@ -96,7 +96,49 @@ function stateChanged(state, count, pending, notice) {
   connection.textContent = notice || (pending && state !== 'online' ? text + '，' + pending + ' 筆待同步' : text);
   byId('presence').textContent = count == null ? '—' : String(count);
 }
+const gate=byId('gate'), clock=byId('clock');
+let visitor=newId(), countdown, deadline=0;
+try {
+  visitor=localStorage.boardVisitor || visitor;
+  localStorage.boardVisitor=visitor;
+} catch {}
+gate.oncancel=e=>e.preventDefault();
+gate.showModal();
+byId('rejoin').onclick=()=>{
+  onSeat({type:'connecting'});
+  network.rejoin();
+};
+function onSeat({type,position,remaining}) {
+  clearInterval(countdown);
+  if(type==='admitted') {
+    gate.close();
+    if(!identity.color && !chooser.open) chooser.showModal();
+    deadline=Date.now()+remaining;
+    function tick(){
+      const secs=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      clock.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
+      if(!secs) { clearInterval(countdown); network.endTurn(); }
+    }
+    countdown=setInterval(tick,500);
+    tick();
+    return;
+  }
+  clock.textContent='';
+  if(active) endStroke(true);
+  stopRobot();
+  bot.close();
+  chooser.close();
+  const retry=type==='expired'||type==='duplicate';
+  byId('rejoin').hidden=!retry;
+  byId('seat-title').textContent=type==='waiting'?'排隊第 '+position+' 位':
+    type==='expired'?'本輪時間已到':type==='duplicate'?'此瀏覽器已有白板頁面':'正在重新連線';
+  byId('seat-info').textContent=type==='waiting'?'目前 10 人已滿。輪到你時會自動進場，從入場開始計時 5 分鐘。':
+    type==='duplicate'?'請回到原頁面，或先關閉原頁面再排隊。':
+    type==='expired'?'已釋出名額。想繼續畫，可以回到隊尾。':'網路恢復後會自動嘗試入場。';
+  if(!gate.open) gate.showModal();
+}
 const network = connectBoard({
+  visitor,onSeat,
   onRobotError(id) {
     if (id!==currentJob) return;
     stopRobot();
@@ -216,7 +258,7 @@ chooser.querySelector('form').onsubmit = () => {
   network.identify();
 };
 if (identity.color) selectColor(identity.color);
-else chooser.showModal();
+
 function applyWidth() {
   byId('width-value').textContent = widthInput.value + ' px';
   widthInput.setAttribute('aria-valuetext', widthInput.value + ' 像素');

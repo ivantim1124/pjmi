@@ -20,7 +20,7 @@ function openOutbox() {
   });
 }
 
-export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
+export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
   let mapSeq=0, mapLoading=true, mapTimer;
   function loadMap() {
@@ -32,7 +32,7 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
     onMapInk(mark);
     mapSeq=mark.seq;
   }
-  let robotReply;
+  let robotReply, admitted=false, ended=false;
   let epoch = 1, synced = false;
   try { epoch = Number(localStorage.boardEpoch) || 1; } catch {}
   const pending = new Map();
@@ -48,7 +48,7 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
     if (locationTimer) return;
     locationTimer = setTimeout(() => {
       locationTimer = null;
-      if (camera) send({type:'location',box:camera});
+      if (admitted && camera) send({type:'location',box:camera});
     }, 250);
   }
   function identify() {
@@ -136,7 +136,7 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
   }
 
   function subscribe(force = false) {
-    if (!camera || socket?.readyState !== WebSocket.OPEN) return;
+    if (!admitted || !camera || socket?.readyState !== WebSocket.OPEN) return;
     const [x, y, right, bottom] = camera;
     const w = right - x, h = bottom - y;
     if (!force && subscription) {
@@ -167,6 +167,25 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
     let data;
     try { data = JSON.parse(message); } catch { return; }
     switch (data.type) {
+      case 'duplicate':
+      case 'expired':
+        ended=true;
+        admitted=false;
+        clearTimeout(handshakeTimer);
+        onSeat(data);
+        break;
+      case 'waiting':
+        clearTimeout(handshakeTimer);
+        onSeat(data);
+        break;
+      case 'admitted':
+        admitted=true;
+        connection='online';
+        onSeat(data);
+        identify();
+        subscribe(true);
+        status();
+        break;
       case 'overview':
         for (const mark of data.marks) appendMap(mark);
         mapLoading=data.more;
@@ -257,16 +276,17 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
 
   function reconnect(immediate = false) {
     clearTimeout(reconnectTimer);
-    if (parked || socket) return;
+    if (ended || parked || socket) return;
     const delay = immediate ? 0 : Math.min(15000, 450 * 2 ** Math.min(retry++, 5)) + Math.random() * 300;
     reconnectTimer = setTimeout(open, delay);
   }
 
   function open() {
-    if (socket || parked) return;
+    if (ended || socket || parked) return;
     connection = 'connecting';
     status();
     const url = new URL('/ws', location.href);
+    url.searchParams.set('visitor',visitor);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let ws;
     try { ws = new WebSocket(url.href); } catch {
@@ -279,17 +299,19 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
     handshakeTimer = setTimeout(() => disconnect(ws), 12000);
     ws.onopen = () => {
       if (socket !== ws) return ws.close();
-      identify();
       heartbeat = setInterval(() => probe(ws), 25000);
-      connection = 'online';
       status();
-      subscribe(true);
-      flush();
     };
     ws.onmessage = e => { if (ws === socket) handle(e.data); };
     ws.onerror = () => disconnect(ws);
-    ws.onclose = () => {
+    ws.onclose = event => {
       if (ws !== socket) return;
+      admitted=false;
+      if (!ended && (event?.code===4002 || event?.code===4003)) {
+        ended=true;
+        onSeat({type:event.code===4002?'expired':'duplicate'});
+      }
+      if(!ended) onSeat({type:'connecting'});
       clearInterval(heartbeat);
       clearTimeout(handshakeTimer);
       clearTimeout(mapTimer);
@@ -351,6 +373,13 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
   open();
 
   return {
+    endTurn() {
+      ended=true;
+      admitted=false;
+      onSeat({type:'expired'});
+      disconnect(socket);
+    },
+    rejoin() { ended=false; reconnect(true); },
     identify,
     invalidateCoverage() { subscription = null; },
     setViewport(box) {
@@ -377,6 +406,7 @@ export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, iden
     },
     robotReady() { return synced && socket?.readyState === WebSocket.OPEN && pending.size < 3; },
     canDraw() {
+      if (!admitted) return false;
       if (pending.size < MAX_QUEUED) return true;
       notice = '待同步筆跡已滿，請稍後繪圖';
       status();
