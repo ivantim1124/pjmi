@@ -4,7 +4,7 @@ import { History, overlaps, parseStroke, validBox, validId } from './history.js'
 const MAX_SOCKETS = 512;
 const MAX_MESSAGE = 24 * 1024;
 const LIMITS = {
-  message: [80, 120], preview: [24, 32], commit: [10, 32],
+  location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
   view: [6, 12], more: [20, 40], allCommits: [80, 120],
 };
 
@@ -49,6 +49,8 @@ export class Whiteboard extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.history = new History(ctx.storage);
+    this.colors = ctx.storage.sql;
+    this.colors.exec('CREATE TABLE IF NOT EXISTS colors (token TEXT PRIMARY KEY, color TEXT NOT NULL)');
     this.sessions = new Map();
     this.previews = new Map();
     this.budgets = new Map();
@@ -71,6 +73,9 @@ export class Whiteboard extends DurableObject {
     server.serializeAttachment(state);
     this.sessions.set(server, { state, budgets: new Map() });
     this.presence();
+    for (const [peer, session] of this.sessions) {
+      if (peer !== server && session.state.location) send(server, session.state.location);
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -112,6 +117,21 @@ export class Whiteboard extends DurableObject {
       return;
     }
     const { state, budgets } = session;
+    if (msg.type === 'identity' && !state.color && /^[a-f0-9]{32}$/.test(msg.token)
+      && /^#[a-f0-9]{6}$/.test(msg.color)) {
+      this.colors.exec('INSERT OR IGNORE INTO colors VALUES (?,?)', msg.token, msg.color);
+      state.color = this.colors.exec('SELECT color FROM colors WHERE token=?', msg.token).one().color;
+      ws.serializeAttachment(state);
+      send(ws, {type:'color', color:state.color});
+      return;
+    }
+    if (msg.type === 'location') {
+      if (!consume(budgets,'location') || !validBox(msg.box)) return;
+      state.location = {type:'location', id:state.location?.id || crypto.randomUUID(), box:msg.box, color:state.color};
+      ws.serializeAttachment(state);
+      for (const peer of this.sessions.keys()) if (peer !== ws) send(peer, state.location);
+      return;
+    }
     if (msg.type === 'view' || msg.type === 'more') {
       this.readPage(ws, session, msg);
       return;
@@ -133,11 +153,16 @@ export class Whiteboard extends DurableObject {
       return;
     }
     const parsed = parseStroke(msg.stroke);
-    if (!parsed) {
+    if (!parsed || (state.color && parsed.stroke.color !== state.color)) {
       send(ws, { type: 'error', code: 'invalid', id });
       return;
     }
     const { stroke, box } = parsed;
+    // Already-open legacy tabs have no identity handshake.
+    if (!state.color) {
+      state.color = stroke.color;
+      ws.serializeAttachment(state);
+    }
     const owner = this.previews.get(id);
     if (owner && owner !== ws) {
       send(ws, { type: 'error', code: 'busy', id });
@@ -149,7 +174,12 @@ export class Whiteboard extends DurableObject {
       this.previews.set(id, ws);
       state.preview = { id, box };
       ws.serializeAttachment(state);
-      if (previousBox) this.publish(ws, previousBox, { type: 'cancel', id });
+      if (previousBox) {
+        for (const [peer, session] of this.sessions) {
+          if (peer !== ws && overlaps(session.state.box, previousBox) && !overlaps(session.state.box, box))
+            send(peer, { type:'cancel', id });
+        }
+      }
       this.publish(ws, box, { type: 'preview', stroke });
       return;
     }
@@ -207,6 +237,7 @@ export class Whiteboard extends DurableObject {
     const state = session?.state ?? ws.deserializeAttachment();
     if (state) this.clearPreview(ws, state);
     this.sessions.delete(ws);
+    if (state?.location) for (const peer of this.sessions.keys()) send(peer, {type:'location',id:state.location.id});
     this.presence();
   }
 

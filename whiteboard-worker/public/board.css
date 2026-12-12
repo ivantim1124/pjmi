@@ -239,3 +239,18 @@ noscript { position: absolute; inset: 20px auto auto 20px; padding: 12px; color:
 }
 
 button:enabled:active, summary:active { background: var(--brand-soft); color: var(--brand); }
+
+.current-swatch { margin:12px; }
+.atlas, #choose { background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); }
+.atlas { position:absolute; top:12px; right:12px; padding:5px; text-align:center; color:var(--muted); font-size:13px; }
+#map { display:block; width:160px; height:96px; cursor:pointer; background:var(--paper); }
+#choose { width:min(340px,90%); color:var(--ink); padding:24px; }
+#choose h2 { font-size:20px; }
+#choose p { margin:12px 0; }
+#shade { width:100px; height:44px; vertical-align:middle; }
+#lock { display:block; background:var(--brand); color:var(--surface); width:100%; margin-top:18px; }
+@media(max-width:600px),(max-height:520px){
+ .atlas {top:74px; padding:3px;}
+ #map {width:110px;height:66px}
+ .atlas small {display:none}
+}

@@ -20,7 +20,7 @@ function openOutbox() {
   });
 }
 
-export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage }) {
+export function connectBoard({ identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
   const pending = new Map();
   const remote = new Map();
@@ -29,6 +29,18 @@ export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage
   let reconnectTimer, viewTimer, pageTimer, commitTimer, pingTimer, remoteTimer;
   let retry = 0, waitingId = null, busyDelay = 300, parked = false;
 
+  let locationTimer;
+  function locate() {
+    if (locationTimer) return;
+    locationTimer = setTimeout(() => {
+      locationTimer = null;
+      if (camera) send({type:'location',box:camera});
+    }, 250);
+  }
+  function identify() {
+    if (identity.color) send({type:'identity', ...identity});
+    locate();
+  }
   function status() { stateChanged(connection, online, pending.size, notice); }
   function store(action) {
     return database.then(db => {
@@ -137,6 +149,8 @@ export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage
     let data;
     try { data = JSON.parse(message); } catch { return; }
     switch (data.type) {
+      case 'color': onColor(data.color); locate(); break;
+      case 'location': onLocation(data); break;
       case 'presence':
         online = data.count;
         status();
@@ -201,6 +215,7 @@ export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage
     }
     socket = ws;
     ws.onopen = () => {
+      identify();
       retry = 0;
       connection = 'online';
       status();
@@ -218,6 +233,7 @@ export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage
       setCoverage(null);
       for (const id of remote.keys()) dropRemote(id);
       connection = 'offline';
+      onLocation(null);
       online = null;
       status();
       reconnect();
@@ -254,9 +270,11 @@ export function connectBoard({ stateChanged, addStrokes, setPreview, setCoverage
   else { connection = 'offline'; status(); }
 
   return {
+    identify,
     invalidateCoverage() { subscription = null; },
     setViewport(box) {
       camera = box;
+      locate();
       if (!subscription && socket?.readyState === WebSocket.OPEN) {
         subscribe(true);
         return;

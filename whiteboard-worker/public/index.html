@@ -88,16 +88,19 @@
           <button type="button" data-sticker="smile" aria-label="笑臉貼圖" title="笑臉" aria-pressed="false"><svg aria-hidden="true"><use href="#smile-sticker"/></svg></button>
         </div>
       </details>
-      <details class="color-menu">
-        <summary aria-label="筆畫與貼圖顏色" title="筆畫與貼圖顏色"><span class="current-swatch graphite" aria-hidden="true"></span></summary>
-        <div class="palette" role="group" aria-label="筆畫顏色">
-          <button type="button" class="swatch graphite" data-color="#24343b" title="石墨黑" aria-label="石墨黑" aria-pressed="true"></button>
-          <button type="button" class="swatch teal" data-color="#0d7377" title="湖水綠" aria-label="湖水綠" aria-pressed="false"></button>
-          <button type="button" class="swatch blue" data-color="#3869bd" title="海藍色" aria-label="海藍色" aria-pressed="false"></button>
-          <button type="button" class="swatch red" data-color="#bf5548" title="磚紅色" aria-label="磚紅色" aria-pressed="false"></button>
-          <button type="button" class="swatch amber" data-color="#b37b20" title="琥珀色" aria-label="琥珀色" aria-pressed="false"></button>
-        </div>
-      </details>
+      <span class="current-swatch" title="我的固定顏色"></span>
+    </div>
+    <dialog id="choose">
+      <form method="dialog">
+        <h2>選擇你的畫筆顏色</h2>
+        <p>確認後，這個瀏覽器會固定使用此顏色。</p>
+        <label>我的顏色 <input id="shade" type="color" value="#0d7377"></label>
+        <button id="lock">確認並鎖定</button>
+      </form>
+    </dialog>
+    <div class="atlas">
+      <canvas id="map" width="320" height="192" aria-label="位置地圖，點選可移動畫布"></canvas>
+      <small>框線是自己 · 圓點是其他人</small>
     </div>
     <aside class="status" aria-label="同步狀態與視野中心">
       <span id="connection" data-state="connecting" role="status">連線中</span>

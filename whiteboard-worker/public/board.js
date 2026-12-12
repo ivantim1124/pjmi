@@ -9,17 +9,59 @@ const qualityInput = byId('quality');
 const settings = document.querySelector('.settings');
 const toolButtons = [...document.querySelectorAll('button[data-tool]')];
 const stickerButtons = [...document.querySelectorAll('button[data-sticker]')];
-const colorButtons = [...document.querySelectorAll('button[data-color]')];
+const identity = {token:newId()};
+try {
+  identity.token = localStorage.boardToken || identity.token;
+  localStorage.boardToken = identity.token;
+  identity.color = localStorage.boardColor;
+} catch {}
+const peers = new Map();
+const map = byId('map'), ctx = map.getContext('2d');
+let mapScale = 1, mapTimer;
+function refreshMap() {
+  if (mapTimer) return;
+  mapTimer = setTimeout(() => {
+    mapTimer = null;
+    const w = size.width/view.zoom, h = size.height/view.zoom;
+    const x = view.x+w/2, y = view.y+h/2;
+    let dx = Math.max(w,Math.abs(x)+w/2), dy = Math.max(h,Math.abs(y)+h/2);
+    for (const {box:[a,b,c,d]} of peers.values()) {
+      dx = Math.max(dx,Math.abs((a+c)/2)); dy = Math.max(dy,Math.abs((b+d)/2));
+    }
+    mapScale = Math.min(144/dx,82/dy);
+    ctx.clearRect(0,0,320,192);
+    ctx.save(); ctx.translate(160,96);
+    ctx.fillStyle='#a3b2b2';ctx.fillRect(-9,-1,18,2);ctx.fillRect(-1,-9,2,18);
+    ctx.strokeStyle=color;ctx.lineWidth=3;
+    ctx.strokeRect(x*mapScale-Math.max(4,w*mapScale/2),y*mapScale-Math.max(4,h*mapScale/2),Math.max(8,w*mapScale),Math.max(8,h*mapScale));
+    for(const {box:[a,b,c,d],color:tint} of peers.values()){
+      ctx.fillStyle=tint||'#58696e';ctx.beginPath();ctx.arc((a+c)*mapScale/2,(b+d)*mapScale/2,7,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  },100);
+}
+map.onclick = e => {
+  const rect=map.getBoundingClientRect();
+  const x = (e.clientX-rect.left)*320/rect.width-160;
+  const y = (e.clientY-rect.top)*192/rect.height-96;
+  let target = {x:x/mapScale,y:y/mapScale}, distance = 20;
+  for (const {box:[a,b,c,d]} of peers.values()) {
+    const point = {x:(a+c)/2,y:(b+d)/2};
+    const delta = Math.hypot(point.x*mapScale-x,point.y*mapScale-y);
+    if (delta < distance) { target = point; distance = delta; }
+  }
+  zoomAt(center(),view.zoom,target);
+};
 const toolMenus = [...document.querySelectorAll('[data-tool-menu]')];
 const stickerMenu = document.querySelector('[data-sticker-menu]');
-const colorMenu = document.querySelector('.color-menu');
+
 const currentSwatch = document.querySelector('.current-swatch');
 const pointers = new Map();
 const view = { x: 0, y: 0, zoom: 1 };
 const LIMIT = 1e12;
 const ZOOM_STEP = Math.SQRT2;
 let size = { width: 0, height: 0 };
-let tool = 'pen', selectedSticker = 'star', color = (colorButtons.find(el => el.getAttribute('aria-pressed') === 'true') || colorButtons[0]).dataset.color;
+let tool = 'pen', selectedSticker = 'star', color = identity.color || '#0d7377';
 let active = null, gesture = null, panId = null, space = false, restingAfterPinch = false;
 let frame = 0, lastPreview = -Infinity;
 
@@ -31,6 +73,13 @@ function stateChanged(state, count, pending, notice) {
   byId('presence').textContent = count == null ? '—' : String(count);
 }
 const network = connectBoard({
+  identity, onColor:selectColor,
+  onLocation(data) {
+    if (!data) peers.clear();
+    else if (data.box) peers.set(data.id,data);
+    else peers.delete(data.id);
+    refreshMap();
+  },
   stateChanged,
   setCoverage: box => renderer.setCoverage?.(box),
   addStrokes: strokes => renderer.addStrokes(strokes),
@@ -40,6 +89,7 @@ const network = connectBoard({
 function limit(n, min, max) { return Math.max(min, Math.min(max, n)); }
 
 function updateView() {
+  refreshMap();
   const { width, height } = size;
   view.x = limit(view.x, -LIMIT, LIMIT - width / view.zoom);
   view.y = limit(view.y, -LIMIT, LIMIT - height / view.zoom);
@@ -102,7 +152,7 @@ function selectTool(next) {
   for (const button of toolButtons) button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
   for (const menu of toolMenus) menu.dataset.active = String(toolButtons.some(button => button.dataset.tool === tool && menu.contains(button)));
   stickerMenu.dataset.active = String(tool === 'sticker');
-  for (const menu of [...toolMenus, stickerMenu, colorMenu]) menu.open = false;
+  for (const menu of [...toolMenus, stickerMenu]) menu.open = false;
   pointerStyle();
 }
 for (const button of toolButtons) button.addEventListener('click', () => selectTool(button.dataset.tool));
@@ -113,14 +163,19 @@ for (const button of stickerButtons) button.addEventListener('click', () => {
   selectTool('sticker');
 });
 function selectColor(next) {
-  color = next;
-  const selected = colorButtons.find(button => button.dataset.color === color);
-  for (const button of colorButtons) button.setAttribute('aria-pressed', String(button === selected));
-  currentSwatch.className = 'current-swatch ' + [...selected.classList].filter(name => name !== 'swatch').join(' ');
-  colorMenu.open = false;
+  identity.color = color = next;
+  currentSwatch.style.backgroundColor = color;
+  try { localStorage.boardColor = color; } catch {}
+  refreshMap();
 }
-for (const button of colorButtons) button.addEventListener('click', () => selectColor(button.dataset.color));
-selectColor(color);
+const chooser = byId('choose');
+chooser.oncancel = e => e.preventDefault();
+chooser.querySelector('form').onsubmit = () => {
+  selectColor(byId('shade').value);
+  network.identify();
+};
+if (identity.color) selectColor(identity.color);
+else chooser.showModal();
 function applyWidth() {
   byId('width-value').textContent = widthInput.value + ' px';
   widthInput.setAttribute('aria-valuetext', widthInput.value + ' 像素');
@@ -129,7 +184,7 @@ widthInput.addEventListener('input', applyWidth);
 applyWidth();
 document.addEventListener('pointerdown', event => {
   if (settings.open && !settings.contains(event.target)) settings.open = false;
-  for (const menu of [...toolMenus, stickerMenu, colorMenu]) {
+  for (const menu of [...toolMenus, stickerMenu]) {
     if (menu.open && !menu.contains(event.target)) menu.open = false;
   }
 });
@@ -139,7 +194,7 @@ document.addEventListener('keydown', event => {
     settings.querySelector('summary').focus();
   }
   if (event.key === 'Escape') {
-    const openMenu = [...toolMenus, stickerMenu, colorMenu].find(menu => menu.open);
+    const openMenu = [...toolMenus, stickerMenu].find(menu => menu.open);
     if (openMenu) {
       openMenu.open = false;
       openMenu.querySelector('summary').focus();
@@ -191,7 +246,7 @@ function preview() {
   const { stroke } = active;
   renderer.queuePreview(stroke);
   const now = performance.now();
-  if (now - lastPreview >= 95) {
+  if (now - lastPreview >= 50) {
     network.preview(stroke);
     lastPreview = now;
   }
