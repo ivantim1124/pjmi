@@ -92,7 +92,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
       if (!previews.has(key) && overlaps(area, item.box)) drawStroke(ink, item.stroke, f);
     }
     for (const item of previews.values()) {
-      if (overlaps(area, item.box)) drawStroke(ink, item.stroke, f);
+      if (overlaps(area, item.box)) drawStroke(ink, item.stroke, f, true);
     }
     ink.restore();
   }

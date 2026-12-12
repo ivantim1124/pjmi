@@ -14,6 +14,17 @@
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="pen-icon" viewBox="0 0 24 24"><path d="m4 20 4.5-1.1L20 7.4a2 2 0 0 0 0-2.8l-.6-.6a2 2 0 0 0-2.8 0L5.1 15.5 4 20Zm10.7-14.1 3.4 3.4M5.1 15.5l3.4 3.4"/></symbol>
     <symbol id="pan-icon" viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6c0 4.2-2.7 7-6.7 7h-.8c-2.3 0-3.9-.9-5.3-2.7l-4-5.2a1.55 1.55 0 0 1 2.3-2ZM8 12l.1 1"/></symbol>
+    <symbol id="eraser-icon" viewBox="0 0 24 24"><path d="m4 14 8.7-9a2 2 0 0 1 2.9 0l4.4 4.5a2 2 0 0 1 0 2.8l-7.1 7.2H8L4 15.8a1.3 1.3 0 0 1 0-1.8ZM8.3 9.5l6.2 6.3M12 19.5h9"/></symbol>
+    <symbol id="shapes-icon" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><circle cx="17" cy="7" r="3.5"/><path d="m7 14 4 7H3l4-7Zm7 7v-7h7v7h-7Z"/></symbol>
+    <symbol id="sticker-icon" viewBox="0 0 24 24"><path d="m12 2 2.5 6.2L21 9l-5 4.1 1.6 6.7-5.6-3.5-5.6 3.5L8 13.1 3 9l6.5-.8L12 2Z"/><path d="M15 15h6v6"/></symbol>
+    <symbol id="line-icon" viewBox="0 0 24 24"><path d="m5 19 14-14"/></symbol>
+    <symbol id="rect-icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></symbol>
+    <symbol id="ellipse-icon" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></symbol>
+    <symbol id="triangle-icon" viewBox="0 0 24 24"><path d="m12 4 9 16H3L12 4Z"/></symbol>
+    <symbol id="star-sticker" viewBox="0 0 100 100"><path d="m50 6 11 31 33 1-26 20 9 33-27-19-27 19 9-33L6 38l33-1L50 6Z"/></symbol>
+    <symbol id="heart-sticker" viewBox="0 0 100 100"><path d="M50 88C41 78 10 55 10 32 10 8 39 6 50 27 61 6 90 8 90 32c0 23-31 46-40 56Z"/></symbol>
+    <symbol id="sparkle-sticker" viewBox="0 0 100 100"><path d="m50 4 10 35 36 11-36 11-10 35-10-35L4 50l36-11 10-35Z"/><path d="m82 8 3 11 11 3-11 3-3 11-3-11-11-3 11-3 3-11Z"/></symbol>
+    <symbol id="smile-sticker" viewBox="0 0 100 100"><circle cx="50" cy="50" r="39"/><circle cx="37" cy="41" r="3"/><circle cx="63" cy="41" r="3"/><path d="M29 49a22 22 0 0 0 42 0"/></symbol>
     <symbol id="people-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.5M18 14a5 5 0 0 1 3 4.5"/></symbol>
     <symbol id="settings-icon" viewBox="0 0 24 24"><path d="M4 7h5m5 0h6M4 17h10m5 0h1"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></symbol>
     <symbol id="center-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1"/></symbol>
@@ -41,7 +52,7 @@
           </select>
           <div class="instructions">
             <h3>操作方式</h3>
-            <p>用滑鼠、觸控筆或單指繪圖。選取手掌可拖動畫布，雙指可平移及縮放。</p>
+            <p>拖曳繪製線條、圖形或橡皮擦；貼圖可連續放置。手掌可拖動畫布，雙指可平移及縮放。</p>
           </div>
         </section>
       </details>
@@ -57,13 +68,36 @@
         <button type="button" data-tool="pen" aria-label="畫筆" title="畫筆" aria-pressed="true"><svg aria-hidden="true"><use href="#pen-icon"/></svg></button>
         <button type="button" data-tool="pan" aria-label="平移" title="平移" aria-pressed="false"><svg aria-hidden="true"><use href="#pan-icon"/></svg></button>
       </div>
-      <div class="palette" role="group" aria-label="筆畫顏色">
-        <button type="button" class="swatch graphite" data-color="#24343b" title="石墨黑" aria-label="石墨黑" aria-pressed="true"></button>
-        <button type="button" class="swatch teal" data-color="#0d7377" title="湖水綠" aria-label="湖水綠" aria-pressed="false"></button>
-        <button type="button" class="swatch blue" data-color="#3869bd" title="海藍色" aria-label="海藍色" aria-pressed="false"></button>
-        <button type="button" class="swatch red" data-color="#bf5548" title="磚紅色" aria-label="磚紅色" aria-pressed="false"></button>
-        <button type="button" class="swatch amber" data-color="#b37b20" title="琥珀色" aria-label="琥珀色" aria-pressed="false"></button>
-      </div>
+      <details class="tool-menu" data-tool-menu>
+        <summary aria-label="橡皮擦與圖形工具" title="橡皮擦與圖形工具"><svg aria-hidden="true"><use href="#shapes-icon"/></svg></summary>
+        <div class="tool-options" role="group" aria-label="橡皮擦、平移與圖形工具">
+          <button type="button" class="mobile-pan" data-tool="pan" aria-label="平移畫布" title="平移" aria-pressed="false"><svg aria-hidden="true"><use href="#pan-icon"/></svg></button>
+          <button type="button" data-tool="eraser" aria-label="橡皮擦" title="橡皮擦" aria-pressed="false"><svg aria-hidden="true"><use href="#eraser-icon"/></svg></button>
+          <button type="button" data-tool="line" aria-label="直線" title="直線" aria-pressed="false"><svg aria-hidden="true"><use href="#line-icon"/></svg></button>
+          <button type="button" data-tool="rect" aria-label="矩形" title="矩形" aria-pressed="false"><svg aria-hidden="true"><use href="#rect-icon"/></svg></button>
+          <button type="button" data-tool="ellipse" aria-label="橢圓" title="橢圓" aria-pressed="false"><svg aria-hidden="true"><use href="#ellipse-icon"/></svg></button>
+          <button type="button" data-tool="triangle" aria-label="三角形" title="三角形" aria-pressed="false"><svg aria-hidden="true"><use href="#triangle-icon"/></svg></button>
+        </div>
+      </details>
+      <details class="sticker-menu" data-sticker-menu>
+        <summary aria-label="貼圖" title="貼圖"><svg aria-hidden="true"><use href="#sticker-icon"/></svg></summary>
+        <div class="tool-options" role="group" aria-label="貼圖選擇">
+          <button type="button" data-sticker="star" aria-label="星星貼圖" title="星星" aria-pressed="false"><svg aria-hidden="true"><use href="#star-sticker"/></svg></button>
+          <button type="button" data-sticker="heart" aria-label="愛心貼圖" title="愛心" aria-pressed="false"><svg aria-hidden="true"><use href="#heart-sticker"/></svg></button>
+          <button type="button" data-sticker="sparkle" aria-label="閃光貼圖" title="閃光" aria-pressed="false"><svg aria-hidden="true"><use href="#sparkle-sticker"/></svg></button>
+          <button type="button" data-sticker="smile" aria-label="笑臉貼圖" title="笑臉" aria-pressed="false"><svg aria-hidden="true"><use href="#smile-sticker"/></svg></button>
+        </div>
+      </details>
+      <details class="color-menu">
+        <summary aria-label="筆畫與貼圖顏色" title="筆畫與貼圖顏色"><span class="current-swatch graphite" aria-hidden="true"></span></summary>
+        <div class="palette" role="group" aria-label="筆畫顏色">
+          <button type="button" class="swatch graphite" data-color="#24343b" title="石墨黑" aria-label="石墨黑" aria-pressed="true"></button>
+          <button type="button" class="swatch teal" data-color="#0d7377" title="湖水綠" aria-label="湖水綠" aria-pressed="false"></button>
+          <button type="button" class="swatch blue" data-color="#3869bd" title="海藍色" aria-label="海藍色" aria-pressed="false"></button>
+          <button type="button" class="swatch red" data-color="#bf5548" title="磚紅色" aria-label="磚紅色" aria-pressed="false"></button>
+          <button type="button" class="swatch amber" data-color="#b37b20" title="琥珀色" aria-label="琥珀色" aria-pressed="false"></button>
+        </div>
+      </details>
     </div>
     <aside class="status" aria-label="同步狀態與視野中心">
       <span id="connection" data-state="connecting" role="status">連線中</span>

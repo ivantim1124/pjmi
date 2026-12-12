@@ -8,13 +8,18 @@ const widthInput = byId('width');
 const qualityInput = byId('quality');
 const settings = document.querySelector('.settings');
 const toolButtons = [...document.querySelectorAll('button[data-tool]')];
+const stickerButtons = [...document.querySelectorAll('button[data-sticker]')];
 const colorButtons = [...document.querySelectorAll('button[data-color]')];
+const toolMenus = [...document.querySelectorAll('[data-tool-menu]')];
+const stickerMenu = document.querySelector('[data-sticker-menu]');
+const colorMenu = document.querySelector('.color-menu');
+const currentSwatch = document.querySelector('.current-swatch');
 const pointers = new Map();
 const view = { x: 0, y: 0, zoom: 1 };
 const LIMIT = 1e12;
 const ZOOM_STEP = Math.SQRT2;
 let size = { width: 0, height: 0 };
-let tool = 'pen', color = (colorButtons.find(el => el.getAttribute('aria-pressed') === 'true') || colorButtons[0]).dataset.color;
+let tool = 'pen', selectedSticker = 'star', color = (colorButtons.find(el => el.getAttribute('aria-pressed') === 'true') || colorButtons[0]).dataset.color;
 let active = null, gesture = null, panId = null, space = false, restingAfterPinch = false;
 let frame = 0, lastPreview = -Infinity;
 
@@ -95,14 +100,24 @@ function pointerStyle() {
 function selectTool(next) {
   tool = next;
   for (const button of toolButtons) button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
+  for (const menu of toolMenus) menu.dataset.active = String(toolButtons.some(button => button.dataset.tool === tool && menu.contains(button)));
+  stickerMenu.dataset.active = String(tool === 'sticker');
+  for (const menu of [...toolMenus, stickerMenu, colorMenu]) menu.open = false;
   pointerStyle();
 }
 for (const button of toolButtons) button.addEventListener('click', () => selectTool(button.dataset.tool));
 selectTool('pen');
+for (const button of stickerButtons) button.addEventListener('click', () => {
+  selectedSticker = button.dataset.sticker;
+  for (const option of stickerButtons) option.setAttribute('aria-pressed', String(option === button));
+  selectTool('sticker');
+});
 function selectColor(next) {
   color = next;
-  for (const button of colorButtons) button.setAttribute('aria-pressed', String(button.dataset.color === color));
-  selectTool('pen');
+  const selected = colorButtons.find(button => button.dataset.color === color);
+  for (const button of colorButtons) button.setAttribute('aria-pressed', String(button === selected));
+  currentSwatch.className = 'current-swatch ' + [...selected.classList].filter(name => name !== 'swatch').join(' ');
+  colorMenu.open = false;
 }
 for (const button of colorButtons) button.addEventListener('click', () => selectColor(button.dataset.color));
 selectColor(color);
@@ -114,11 +129,21 @@ widthInput.addEventListener('input', applyWidth);
 applyWidth();
 document.addEventListener('pointerdown', event => {
   if (settings.open && !settings.contains(event.target)) settings.open = false;
+  for (const menu of [...toolMenus, stickerMenu, colorMenu]) {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  }
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && settings.open) {
     settings.open = false;
     settings.querySelector('summary').focus();
+  }
+  if (event.key === 'Escape') {
+    const openMenu = [...toolMenus, stickerMenu, colorMenu].find(menu => menu.open);
+    if (openMenu) {
+      openMenu.open = false;
+      openMenu.querySelector('summary').focus();
+    }
   }
 });
 try {
@@ -148,8 +173,17 @@ function inkPoint(point) {
 }
 function startStroke(id, point) {
   if (!network.canDraw()) return;
-  const stroke = { id: newId(), color, width: Number(widthInput.value), points: [inkPoint(point)] };
-  active = { id, stroke, start: point, traveled: 0 };
+  const shape = ['line', 'rect', 'ellipse', 'triangle'].includes(tool);
+  const kind = tool === 'eraser' ? 'erase' : shape ? tool : undefined;
+  const stroke = { id: newId(), color, width: Number(widthInput.value) * (kind === 'erase' ? 4 : 1), points: [inkPoint(point)] };
+  if (kind) stroke.kind = kind;
+  active = { id, stroke, start: point, traveled: 0, shape };
+  preview();
+}
+function placeSticker(point) {
+  if (!network.canDraw()) return;
+  const stroke = { id: newId(), color, width: 4, points: [inkPoint(point)], kind: 'sticker', sticker: selectedSticker, size: 64 };
+  active = { id: point.id, stroke, start: point, traveled: 0, sticker: true };
   preview();
 }
 function preview() {
@@ -174,11 +208,16 @@ function endStroke(cancel = false) {
   }
 }
 function extend(point, force = false) {
-  if (!active) return;
+  if (!active || active.sticker) return;
   const p = inkPoint(point), stroke = active.stroke;
   const previous = stroke.points[stroke.points.length - 1];
   const distance = Math.hypot(p[0] - previous[0], p[1] - previous[1]) * view.zoom;
   if (distance === 0 || (!force && distance < .65)) return;
+  if (active.shape) {
+    active.traveled = Math.hypot(p[0] - stroke.points[0][0], p[1] - stroke.points[0][1]) * view.zoom;
+    active.stroke.points = [stroke.points[0], p];
+    return;
+  }
   active.traveled += distance;
   if (stroke.points.length >= 256) {
     renderer.setPreview(stroke.id, stroke);
@@ -228,7 +267,8 @@ board.addEventListener('pointerdown', event => {
     if (tool === 'pan' || space || event.button === 1 || restingAfterPinch) {
       panId = id;
       pointerStyle();
-    } else startStroke(id, point);
+    } else if (tool === 'sticker') placeSticker({ ...point, id });
+    else startStroke(id, point);
   }
 });
 
@@ -247,7 +287,7 @@ board.addEventListener('pointermove', event => {
   } else if (active?.id === event.pointerId) {
     for (const sample of event.getCoalescedEvents?.() || []) extend(local(sample, rect));
     extend(point);
-    if (active) preview();
+    if (active && !active.sticker) preview();
   }
 });
 
@@ -255,8 +295,9 @@ function endPointer(event) {
   if (!pointers.has(event.pointerId)) return;
   const id = event.pointerId;
   if (active?.id === id) {
-    if (event.type === 'pointerup') extend(local(event, board.getBoundingClientRect()), true);
-    endStroke(event.type !== 'pointerup' && (active?.traveled ?? 0) < 1);
+    const tinyShape = active.shape && event.type === 'pointerup' && active.traveled < 1;
+    if (event.type === 'pointerup' && !tinyShape && !active.sticker) extend(local(event, board.getBoundingClientRect()), true);
+    endStroke(tinyShape || event.type !== 'pointerup' && (active?.traveled ?? 0) < 1);
   }
   pointers.delete(id);
   if (panId === id) panId = null;
@@ -292,6 +333,12 @@ window.addEventListener('keydown', event => {
   if (key === ' ') { space = true; pointerStyle(); }
   else if (key === 'p' || key === 'b') selectTool('pen');
   else if (key === 'h' || key === 'v') selectTool('pan');
+  else if (key === 'e') selectTool('eraser');
+  else if (key === 'l') selectTool('line');
+  else if (key === 'r') selectTool('rect');
+  else if (key === 'o') selectTool('ellipse');
+  else if (key === 't') selectTool('triangle');
+  else if (key === 's') selectTool('sticker');
   else if (key === '+' || key === '=') zoomAt(center(), view.zoom * ZOOM_STEP);
   else if (key === '-') zoomAt(center(), view.zoom / ZOOM_STEP);
   else if (key === '0') home();

@@ -2,7 +2,7 @@ const CELL_SIZE = 1024;
 const MAX_CELLS_PER_STROKE = 64;
 
 export function boundsOf(stroke) {
-  const margin = stroke.width / 2;
+  const margin = stroke.kind === 'sticker' ? stroke.size / 2 + stroke.width / 2 : stroke.width / 2;
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const [x, y] of stroke.points) {
     left = Math.min(left, x);
@@ -110,18 +110,40 @@ export function visibleBox(frame, padding = 0) {
   };
 }
 
-export function drawStroke(ctx, stroke, frame) {
+export function drawStroke(ctx, stroke, frame, preview = false) {
   const pts = stroke.points;
   if (!pts.length) return;
   const [x, y] = pts[0];
-  ctx.beginPath();
-  if (pts.length === 1 || pts.length === 2 && x === pts[1][0] && y === pts[1][1]) {
-    ctx.fillStyle = stroke.color;
-    ctx.arc(x - frame.x, y - frame.y, stroke.width / 2, 0, Math.PI * 2);
-    ctx.fill();
+  const kind = stroke.kind || 'pen';
+  if (kind === 'sticker') {
+    drawSticker(ctx, stroke, frame);
     return;
   }
-  ctx.strokeStyle = stroke.color;
+  ctx.save();
+  if (kind === 'erase') {
+    if (preview) {
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = '#58696e';
+      ctx.setLineDash([Math.max(stroke.width * 0.68, 2), Math.max(stroke.width * 0.38, 2)]);
+    } else {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = '#000';
+    }
+  } else if (kind === 'line' || kind === 'rect' || kind === 'ellipse' || kind === 'triangle') {
+    drawShape(ctx, stroke, frame, kind);
+    ctx.restore();
+    return;
+  }
+  ctx.beginPath();
+  if (pts.length === 1 || pts.length === 2 && x === pts[1][0] && y === pts[1][1]) {
+    ctx.fillStyle = kind === 'erase' && !preview ? '#000' : kind === 'erase' ? '#58696e' : stroke.color;
+    ctx.beginPath();
+    ctx.arc(x - frame.x, y - frame.y, stroke.width / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (kind !== 'erase') ctx.strokeStyle = stroke.color;
   ctx.lineWidth = stroke.width;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -136,6 +158,72 @@ export function drawStroke(ctx, stroke, frame) {
   const end = pts[pts.length - 1];
   ctx.lineTo(end[0] - frame.x, end[1] - frame.y);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawShape(ctx, stroke, frame, kind) {
+  const [a, b = a] = stroke.points;
+  const x1 = a[0] - frame.x, y1 = a[1] - frame.y;
+  const x2 = b[0] - frame.x, y2 = b[1] - frame.y;
+  ctx.beginPath();
+  ctx.strokeStyle = stroke.color;
+  ctx.lineWidth = stroke.width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'line') {
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  } else if (kind === 'rect') {
+    ctx.rect(x1, y1, x2 - x1, y2 - y1);
+  } else if (kind === 'ellipse') {
+    ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo((x1 + x2) / 2, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x1, y2);
+    ctx.closePath();
+  }
+  ctx.stroke();
+}
+
+function drawSticker(ctx, stroke, frame) {
+  const [x, y] = stroke.points[0];
+  const size = stroke.size;
+  ctx.save();
+  ctx.translate(x - frame.x, y - frame.y);
+  ctx.scale(size / 100, size / 100);
+  ctx.beginPath();
+  ctx.strokeStyle = stroke.color;
+  ctx.fillStyle = stroke.color;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (stroke.sticker === 'star') {
+    ctx.moveTo(50, 6); ctx.lineTo(61, 37); ctx.lineTo(94, 38); ctx.lineTo(68, 58);
+    ctx.lineTo(77, 91); ctx.lineTo(50, 72); ctx.lineTo(23, 91); ctx.lineTo(32, 58);
+    ctx.lineTo(6, 38); ctx.lineTo(39, 37); ctx.closePath();
+    ctx.fill();
+  } else if (stroke.sticker === 'heart') {
+    ctx.moveTo(50, 88);
+    ctx.bezierCurveTo(41, 78, 10, 55, 10, 32);
+    ctx.bezierCurveTo(10, 8, 39, 6, 50, 27);
+    ctx.bezierCurveTo(61, 6, 90, 8, 90, 32);
+    ctx.bezierCurveTo(90, 55, 59, 78, 50, 88);
+    ctx.fill();
+  } else if (stroke.sticker === 'sparkle') {
+    ctx.moveTo(50, 4); ctx.lineTo(60, 39); ctx.lineTo(96, 50); ctx.lineTo(60, 61);
+    ctx.lineTo(50, 96); ctx.lineTo(40, 61); ctx.lineTo(4, 50); ctx.lineTo(40, 39);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(82, 8); ctx.lineTo(85, 19); ctx.lineTo(96, 22); ctx.lineTo(85, 25); ctx.lineTo(82, 36); ctx.lineTo(79, 25); ctx.lineTo(68, 22); ctx.lineTo(79, 19); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.arc(50, 50, 39, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(37, 41, 3, 0, Math.PI * 2); ctx.arc(63, 41, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(50, 45, 22, 0.2, Math.PI - 0.2); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function compare(a, b) {

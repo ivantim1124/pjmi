@@ -2,6 +2,8 @@ const TILE_SIZES = [1024, 8192, 65536, 1048576];
 const PAGE_SIZE = 24;
 export const MAX_EDGE = TILE_SIZES[TILE_SIZES.length - 1];
 export const MAX_COORDINATE = 1e12;
+const STROKE_KINDS = new Set(['pen', 'erase', 'line', 'rect', 'ellipse', 'triangle', 'sticker']);
+const STICKERS = new Set(['star', 'heart', 'sparkle', 'smile']);
 
 export function validBox(box) {
   return Array.isArray(box) && box.length === 4
@@ -25,8 +27,15 @@ export function parseStroke(input) {
     || input.width < 0.25 || input.width > 128 || !Array.isArray(input.points)
     || input.points.length < 1 || input.points.length > 256) return null;
 
+  const kind = input.kind;
+  if (kind != null && !STROKE_KINDS.has(kind)) return null;
+  const shape = ['line', 'rect', 'ellipse', 'triangle'].includes(kind);
+  if (shape && input.points.length !== 2) return null;
+  if (kind === 'sticker' && (!STICKERS.has(input.sticker) || input.points.length !== 1
+    || !Number.isFinite(input.size) || input.size < 16 || input.size > 512)) return null;
+
   const box = [Infinity, Infinity, -Infinity, -Infinity];
-  const radius = input.width / 2;
+  const radius = kind === 'sticker' ? input.size / 2 + input.width / 2 : input.width / 2;
   for (const point of input.points) {
     if (!Array.isArray(point) || point.length !== 2
       || !point.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE)) return null;
@@ -37,6 +46,11 @@ export function parseStroke(input) {
   }
   if (Math.max(box[2] - box[0], box[3] - box[1]) > MAX_EDGE) return null;
   const stroke = { id: input.id, color: input.color.toLowerCase(), width: input.width, points: input.points };
+  if (kind != null) stroke.kind = kind;
+  if (kind === 'sticker') {
+    stroke.sticker = input.sticker;
+    stroke.size = input.size;
+  }
   return { stroke, box };
 }
 
