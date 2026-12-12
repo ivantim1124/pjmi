@@ -1,3 +1,4 @@
+import { drawSwath } from './render-core.js';
 import { createOverview } from './overview.js';
 import { connectBoard } from './network.js';
 import { createRenderer } from './render.js';
@@ -484,44 +485,30 @@ function trace() {
   if (!source) return;
   tracer?.terminate();
   place.disabled = true;
-  estimate.textContent = '正在描線…';
+  estimate.textContent = '正在取色…';
   tracer = new Worker('./trace-worker.js');
-  tracer.onerror = () => { estimate.textContent = '無法描線，請重新選圖。'; };
+  tracer.onerror = () => { estimate.textContent = '無法取色，請重新選圖。'; };
   tracer.onmessage = ({data}) => {
     tracer.terminate();
     paths = data;
     const {w,h} = source;
-    const factor = Math.min(620/w,340/h);
-    sampleCtx.clearRect(0,0,640,360);
-    sampleCtx.save();
-    sampleCtx.translate((640-w*factor)/2,(360-h*factor)/2);
-    sampleCtx.scale(factor,factor);
-    sampleCtx.lineWidth = 1.15;
-    sampleCtx.lineCap = sampleCtx.lineJoin = 'round';
-    for (const {points:path,color} of paths) {
-      sampleCtx.strokeStyle=color;
-      sampleCtx.beginPath();
-      sampleCtx.moveTo(...path[0]);
-      for(let i=1;i<path.length-1;i++) {
-        const [x,y]=path[i], [u,v]=path[i+1];
-        sampleCtx.quadraticCurveTo(x,y,(x+u)/2,(y+v)/2);
-      }
-      sampleCtx.lineTo(...path.at(-1));
-      sampleCtx.stroke();
-    }
-    sampleCtx.restore();
+    sample.width=w;
+    sample.height=h;
+    sample.style.maxHeight='38dvh';
+    sample.style.objectFit='contain';
+    for(const line of paths) drawSwath(sampleCtx,line,{x:0,y:0});
     place.disabled = !paths.length;
-    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '找不到輪廓，請調整背景過濾或換圖。';
+    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
   };
-  tracer.postMessage({...source,threshold:Number(byId('cut').value),levels:byId('levels').checked});
+  tracer.postMessage(source);
 }
-byId('cut').oninput = byId('levels').onchange = trace;
+
 photo.onchange = async () => {
   const id = ++selection, file = photo.files[0];
   tracer?.terminate();
   source = null;
   place.disabled = true;
-  sampleCtx.clearRect(0,0,640,360);
+  sampleCtx.clearRect(0,0,sample.width,sample.height);
   if (!file || file.size>10*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
     estimate.textContent = '請選擇 10 MB 以內的 PNG、JPEG 或 WebP。';
     return;
@@ -531,7 +518,7 @@ photo.onchange = async () => {
   try {
     bitmap = await createImageBitmap(file);
     if (selection !== id) return;
-    const k = 300/Math.max(bitmap.width,bitmap.height);
+    const k = Math.min(1,768/Math.max(bitmap.width,bitmap.height));
     const canvas = document.createElement('canvas');
     const w = canvas.width = Math.max(1,Math.round(bitmap.width*k));
     const h = canvas.height = Math.max(1,Math.round(bitmap.height*k));
@@ -554,10 +541,10 @@ async function drawRobot(point) {
   placing = false;
   const {x,y} = world(point), {w,h} = source;
   const scale = Number(byId('scale').value)*Math.min(size.width/w,size.height/h)/view.zoom;
-  const width = limit(scale*1.15,.25,128);
+
   const lines = paths, run=++runId;
   progress.textContent='確認今日額度…';
-  const reply=await network.startRobot([...new Set(lines.map(line=>line.color))],lines.length);
+  const reply=await network.startRobot('rgb565',lines.length);
   if (run!==runId) return;
   if (!reply.job) {
     stopRobot();
@@ -572,7 +559,7 @@ async function drawRobot(point) {
       return;
     }
     const points = lines[i].points.map(([u,v]) => [limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
-    const stroke = {id:newId(),color:lines[i].color,width,points};
+    const stroke = {...lines[i],id:newId(),color:'#000000',width:1,points};
     renderer.setPreview(stroke.id,stroke);
     network.commit(stroke,reply.job);
     progress.textContent = '繪製中 '+(++i)+' / '+lines.length;

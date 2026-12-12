@@ -2,7 +2,7 @@ const TILE_SIZES = [1024, 8192, 65536, 1048576];
 const PAGE_SIZE = 24;
 export const MAX_EDGE = TILE_SIZES[TILE_SIZES.length - 1];
 export const MAX_COORDINATE = 1e12;
-const STROKE_KINDS = new Set(['pen', 'erase', 'line', 'rect', 'ellipse', 'triangle', 'sticker']);
+const STROKE_KINDS = new Set(['pen', 'erase', 'line', 'rect', 'ellipse', 'triangle', 'sticker', 'swath']);
 const STICKERS = new Set(['star', 'heart', 'sparkle', 'smile']);
 
 export function validBox(box) {
@@ -47,6 +47,14 @@ export function parseStroke(input) {
   if (Math.max(box[2] - box[0], box[3] - box[1]) > MAX_EDGE) return null;
   const stroke = { id: input.id, color: input.color.toLowerCase(), width: input.width, points: input.points };
   if (kind != null) stroke.kind = kind;
+  if (kind === 'swath') {
+    const {cols,rows,data}=input;
+    if (input.points.length!==2 || !Number.isInteger(cols) || !Number.isInteger(rows) ||
+        cols<1 || rows<1 || cols>768 || rows>768 || cols*rows>8192 ||
+        typeof data!=='string' || data.length>10924 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+    try { if(atob(data).length!==cols*rows*2) return null; } catch { return null; }
+    Object.assign(stroke,{cols,rows,data});
+  }
   if (kind === 'sticker') {
     stroke.sticker = input.sticker;
     stroke.size = input.size;

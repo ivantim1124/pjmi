@@ -60,6 +60,15 @@ export default {
 // Bound the geometry sent for off-screen ink. Preserve both endpoints.
 function miniature(seq, stroke) {
   const {points,kind,width,color,size,sticker}=stroke;
+  if(kind==='swath') {
+    const raw=atob(stroke.data), cols=Math.min(96,stroke.cols), rows=Math.min(3,stroke.rows);
+    let data='';
+    for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+      const i=2*(Math.floor((y+.5)*stroke.rows/rows)*stroke.cols+Math.floor((x+.5)*stroke.cols/cols));
+      data+=raw.slice(i,i+2);
+    }
+    return {seq,kind,points,width,cols,rows,data:btoa(data)};
+  }
   const n=Math.min(40,points.length);
   const path=points.length===n ? points : Array.from({length:n},(_,i)=>
     points[Math.round(i*(points.length-1)/(n-1))]);
@@ -212,7 +221,8 @@ export class Whiteboard extends DurableObject {
     }
     if (msg.type==='robot') {
       const ip=state.ip || 'unknown', day=today();
-      const palette=msg.palette ?? [msg.color];
+      const raster=msg.palette==='rgb565';
+      const palette=raster?['#000000']:msg.palette ?? [msg.color];
       if (!state.color || msg.epoch!==this.epoch || !Array.isArray(palette) ||
           !palette.length || palette.length>12 ||
           !palette.every(c=>typeof c==='string' && /^#[a-f0-9]{6}$/.test(c)) ||
@@ -225,7 +235,7 @@ export class Whiteboard extends DurableObject {
         this.colors.exec('DELETE FROM robot_usage WHERE day<?',day);
         this.colors.exec('DELETE FROM robot_jobs WHERE expires<?',Date.now());
         this.colors.exec('INSERT INTO robot_usage VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET used=used+1',ip,day);
-        this.colors.exec('INSERT INTO robot_jobs VALUES (?,?,?,?,?,?)',job,ip,palette.join(','),msg.count,Date.now()+600000,this.epoch);
+        this.colors.exec('INSERT INTO robot_jobs VALUES (?,?,?,?,?,?)',job,ip,raster?'rgb565':palette.join(','),msg.count,Date.now()+600000,this.epoch);
       });
       this.notifyQuota(ip);
       send(ws,{type:'robot',job,left:this.quota(ip)});
@@ -273,9 +283,10 @@ export class Whiteboard extends DurableObject {
     }
     const parsed = parseStroke(msg.stroke);
     const robot = msg.job != null;
-    const allowed = robot && msg.type==='commit' && parsed && !parsed.stroke.kind && validId(msg.job) &&
-      this.colors.exec('SELECT 1 FROM robot_jobs WHERE id=? AND ip=? AND instr(color,?)>0 AND epoch=? AND remaining>0 AND expires>?',msg.job,state.ip || 'unknown',parsed.stroke.color,this.epoch,Date.now()).toArray().length;
-    if (!parsed || (robot ? !allowed : !state.color || parsed.stroke.color !== state.color)) {
+    const raster=parsed?.stroke.kind==='swath';
+    const allowed = robot && msg.type==='commit' && parsed && (raster || !parsed.stroke.kind) && validId(msg.job) &&
+      this.colors.exec('SELECT 1 FROM robot_jobs WHERE id=? AND ip=? AND instr(color,?)>0 AND epoch=? AND remaining>0 AND expires>?',msg.job,state.ip || 'unknown',raster?'rgb565':parsed.stroke.color,this.epoch,Date.now()).toArray().length;
+    if (!parsed || (robot ? !allowed : raster || !state.color || parsed.stroke.color !== state.color)) {
       send(ws, { type: 'error', code: 'invalid', id });
       return;
     }

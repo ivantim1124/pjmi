@@ -110,7 +110,39 @@ export function visibleBox(frame, padding = 0) {
   };
 }
 
+const samples=new WeakMap();
+export function drawSwath(ctx,stroke,frame) {
+  let image=samples.get(stroke);
+  if(!image) {
+    const {cols,rows}=stroke;
+    image=typeof OffscreenCanvas==='function' ? new OffscreenCanvas(cols,rows) : document.createElement('canvas');
+    image.width=cols; image.height=rows;
+    const raster=image.getContext('2d'), buf=raster.createImageData(cols,rows);
+    const raw=atob(stroke.data);
+    for(let i=0;i<cols*rows;i++){
+      const v=raw.charCodeAt(i*2)*256+raw.charCodeAt(i*2+1);
+      if(v===1) continue;
+      buf.data[i*4]=(v>>11)*255/31;
+      buf.data[i*4+1]=((v>>5)&63)*255/63;
+      buf.data[i*4+2]=(v&31)*255/31;
+      buf.data[i*4+3]=255;
+    }
+    raster.putImageData(buf,0,0);
+    samples.set(stroke,image);
+  }
+  const [[a,b],[c,d]]=stroke.points;
+  const t=ctx.getTransform();
+  const x=Math.round((a-frame.x)*t.a+t.e), y=Math.round((b-frame.y)*t.d+t.f);
+  const w=Math.round((c-frame.x)*t.a+t.e)-x, h=Math.round((d-frame.y)*t.d+t.f)-y;
+  if(w<=0 || h<=0) return;
+  ctx.save();
+  ctx.resetTransform();
+  ctx.drawImage(image,x,y,w,h);
+  ctx.restore();
+}
+
 export function drawStroke(ctx, stroke, frame, preview = false) {
+  if(stroke.kind==='swath') return drawSwath(ctx,stroke,frame);
   const pts = stroke.points;
   if (!pts.length) return;
   const [x, y] = pts[0];
