@@ -97,6 +97,12 @@ function stateChanged(state, count, pending, notice) {
   byId('presence').textContent = count == null ? '—' : String(count);
 }
 const network = connectBoard({
+  onRobotError(id) {
+    if (id!==currentJob) return;
+    stopRobot();
+    estimate.textContent='伺服器未接受這次繪圖，已停止。請確認連線後再試。';
+    if (!bot.open) bot.showModal();
+  },
   onMapInk(mark) { overview.add(mark); refreshMap(); },
   onQuota(left) {
     byId('quota').textContent = '此 IP 今日剩餘 '+left+' / 10 次';
@@ -463,13 +469,14 @@ const bot = byId('bot'), sample = byId('sample'), sampleCtx = sample.getContext(
 const photo = byId('photo'), place = byId('place'), estimate = byId('estimate');
 const job = byId('job'), progress = byId('progress');
 let paths = [], source, tracer, placing = false, robotTimer, selection = 0;
-let runId=0;
+let runId=0, currentJob;
 byId('robot').onclick = () => {
   network.quota();
   bot.showModal();
 };
 byId('dismiss').onclick = () => bot.close();
 function stopRobot() {
+  currentJob=null;
   runId++;
   clearInterval(robotTimer);
   placing = false;
@@ -552,8 +559,14 @@ async function drawRobot(point) {
     bot.showModal();
     return;
   }
+  currentJob=reply.job;
   let i = 0;
   function step() {
+    if (i===lines.length) {
+      if (!network.jobPending(reply.job)) stopRobot();
+      else progress.textContent='正在確認儲存…';
+      return;
+    }
     if (!network.robotReady()) {
       progress.textContent = '等待同步 · '+i+' / '+lines.length;
       return;
@@ -563,7 +576,7 @@ async function drawRobot(point) {
     renderer.setPreview(stroke.id,stroke);
     network.commit(stroke,reply.job);
     progress.textContent = '繪製中 '+(++i)+' / '+lines.length;
-    if (i === lines.length) stopRobot();
+
   }
   robotTimer = setInterval(step,160);
   step();

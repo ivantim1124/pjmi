@@ -51,7 +51,7 @@ export function parseStroke(input) {
     const {cols,rows,data}=input;
     if (input.points.length!==2 || !Number.isInteger(cols) || !Number.isInteger(rows) ||
         cols<1 || rows<1 || cols>768 || rows>768 || cols*rows>8192 ||
-        typeof data!=='string' || data.length>10924 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+        typeof data!=='string' || data.length!==4*Math.ceil(cols*rows*2/3) || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
     try { if(atob(data).length!==cols*rows*2) return null; } catch { return null; }
     Object.assign(stroke,{cols,rows,data});
   }

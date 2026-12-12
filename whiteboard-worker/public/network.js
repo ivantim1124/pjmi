@@ -20,7 +20,7 @@ function openOutbox() {
   });
 }
 
-export function connectBoard({ onMapInk, onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
+export function connectBoard({ onRobotError, onMapInk, onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
   let mapSeq=0, mapLoading=true, mapTimer;
   function loadMap() {
@@ -246,7 +246,9 @@ export function connectBoard({ onMapInk, onQuota, resetBoard, identity, onColor,
             viewTimer = setTimeout(() => { viewTimer = null; subscribe(true); }, 650);
           }
         } else if (data.id && ['invalid', 'conflict'].includes(data.code) && pending.has(data.id)) {
-          notice = '有一筆筆跡無法同步';
+          const failedJob = pending.get(data.id).job;
+          if (failedJob) onRobotError(failedJob);
+          notice = failedJob ? '自動畫同步失敗' : '有一筆筆跡無法同步';
           finish(data.id);
         }
         break;
@@ -368,6 +370,10 @@ export function connectBoard({ onMapInk, onQuota, resetBoard, identity, onColor,
         if (!synced || robotReply || !send({type:'robot',palette,count,epoch})) return resolve({});
         robotReply=resolve;
       });
+    },
+    jobPending(job) {
+      for (const entry of pending.values()) if (entry.job===job) return true;
+      return false;
     },
     robotReady() { return synced && socket?.readyState === WebSocket.OPEN && pending.size < 3; },
     canDraw() {
