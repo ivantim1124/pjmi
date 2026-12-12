@@ -202,6 +202,8 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         robotReply=null;
         break;
       case 'epoch':
+        // During a rolling deployment an older room can still answer.
+        if (!admitted) { disconnect(socket); return; }
         clearTimeout(handshakeTimer);
         if (data.epoch > epoch) {
           epoch = data.epoch;
