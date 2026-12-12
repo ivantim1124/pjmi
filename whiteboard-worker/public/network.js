@@ -1,3 +1,4 @@
+import { readTile, saveTile, clearTiles } from './tile-store.js';
 import { boundsOf, overlaps } from './render-core.js';
 const WORLD_LIMIT = 1e12;
 const MAX_QUEUED = 2048;
@@ -24,6 +25,26 @@ function openOutbox() {
 export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
   let mapSeq=0, mapLoading=true, mapTimer;
+  let mapParts=[], mapSize=0, savedSeq=0;
+  async function resumeMap() {
+    const generation=epoch, peer=socket;
+    mapLoading=true;
+    if(!mapSeq) {
+      const saved=await readTile('map/'+generation);
+      if(generation!==epoch || peer!==socket) return;
+      if(saved?.parts) {
+        try {
+          for(const part of saved.parts) {
+            if(generation!==epoch || peer!==socket) return;
+            for(const mark of JSON.parse(part)) appendMap(mark);
+            await new Promise(resolve=>setTimeout(resolve,0));
+          }
+          savedSeq=mapSeq;
+        } catch { /* Resume from the last successfully drawn mark. */ }
+      }
+    }
+    if(generation===epoch && peer===socket) loadMap();
+  }
   function loadMap() {
     mapLoading=true;
     send({type:'overview',after:mapSeq,epoch});
@@ -31,6 +52,17 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
   function appendMap(mark) {
     if (mark.seq<=mapSeq) return;
     onMapInk(mark);
+    // Save only a contiguous prefix: budget protection may skip old marks.
+    if(mapSize<=524288) {
+      if(mark.seq!==mapSeq+1) mapSize=Infinity;
+      else {
+        const part=JSON.stringify(mark);
+        mapSize+=part.length+2;
+        if(!mapParts.length || mapParts.at(-1).length>=48) mapParts.push([]);
+        mapParts.at(-1).push(part);
+      }
+      if(mapSize>524288) mapParts=[];
+    }
     mapSeq=mark.seq;
   }
   let robotReply, admitted=false, ended=false;
@@ -158,7 +190,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     }, 10000);
   }
 
-  let loading, fallbackUntil=0, tileBytes=0;
+  let loading, fallbackUntil=0, tileBytes=0, lod=0, subscribedLod=-1;
   const tileCache=new Map();
   function cancelTiles() {
     loading?.abort();
@@ -172,19 +204,40 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     cancelTiles();
     const controller=loading=new AbortController();
     const {signal}=controller;
-    const queue=data.ids.slice();
+    const queue=data.tiles?.slice() ?? data.ids.map(id=>({id}));
     const seen=new Set();
     async function download() {
       while(queue.length && !signal.aborted) {
-        const id=queue.shift();
-        let after=0;
+        const {id,key,through}=queue.shift();
+        const name=key && data.epoch+'/'+key;
+        let saved=name && await readTile(name);
+        if(signal.aborted) return;
+        if(!Number.isSafeInteger(saved?.through) || saved.through>through ||
+            through-saved.through>2048 || !Array.isArray(saved.parts)) saved=null;
+        const parts=saved?.parts || [];
+        let size=0;
+        function paint(strokes) {
+          const fresh=[];
+          for(const stroke of strokes) {
+            if(seen.has(stroke.seq)) continue;
+            seen.add(stroke.seq);
+            if(overlaps(boundsOf(stroke),area)) fresh.push(stroke);
+          }
+          if(fresh.length) addStrokes(fresh);
+        }
+        for(const part of parts) {
+          size+=part.length;
+          paint(JSON.parse(part));
+        }
+        if(saved && saved.through===through) continue;
+        let after=saved?.through || 0;
         do {
           const path='/tiles/'+id+'/'+after;
           let body=tileCache.get(path);
           if(!body) {
             const timeout=setTimeout(()=>controller.abort(),10000);
             try {
-              const response=await fetch(path,{signal,headers:{'X-Board-Visitor':visitor}});
+              const response=await fetch(path,{signal,headers:{'X-Board-Visitor':visitor,'X-Board-Delta':saved?'1':'0'}});
               if(!response.ok) throw new Error('Tile unavailable');
               body=await response.text();
             } finally { clearTimeout(timeout); }
@@ -202,16 +255,16 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
               tileCache.delete(old);
             }
           }
-          const fresh=[];
-          for(const stroke of page.strokes) {
-            if(seen.has(stroke.seq)) continue;
-            seen.add(stroke.seq);
-            if(overlaps(boundsOf(stroke),area)) fresh.push(stroke);
+          paint(page.strokes);
+          if(name && page.strokes.length && size<=524288) {
+            const part=JSON.stringify(page.strokes);
+            size+=part.length;
+            if(size<=524288) parts.push(part);
           }
-          if(fresh.length) addStrokes(fresh);
           after=page.after;
           if(after!==null) await new Promise(resolve=>setTimeout(resolve,16));
         } while(after!==null && !signal.aborted);
+        if(name && !signal.aborted && size<=524288) saveTile(name,through,parts);
       }
     }
     try {
@@ -228,7 +281,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     if (!admitted || !camera || socket?.readyState !== WebSocket.OPEN) return;
     const [x, y, right, bottom] = camera;
     const w = right - x, h = bottom - y;
-    if (!force && subscription) {
+    if (!force && subscription && subscribedLod===lod) {
       const [l, t, r, b] = subscription;
       if (x >= l && y >= t && right <= r && bottom <= b && w * 3 >= r - l && h * 3 >= b - t) return;
     }
@@ -238,9 +291,10 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     subscription = [clamp(x - w * .30), clamp(y - h * .30), clamp(right + w * .30), clamp(bottom + h * .30)];
     const [left, top, maxX, maxY] = subscription;
     setCoverage({ left, top, right: maxX, bottom: maxY });
-    const reuse = !force && complete===request ? complete : null;
+    const reuse = !force && complete===request && subscribedLod===lod ? complete : null;
+    subscribedLod=lod;
     complete=null;
-    send({ type: 'view', request: ++request, box: subscription, reuse, tiles:Date.now()>=fallbackUntil });
+    send({ type: 'view', request: ++request, box: subscription, reuse, lod, tiles:Date.now()>=fallbackUntil });
   }
 
   function nextPage(after, delay) {
@@ -305,6 +359,10 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       case 'overview':
         for (const mark of data.marks) appendMap(mark);
         if(data.limited) { notice='節省讀取中，全局地圖僅顯示快取與新筆跡'; status(); }
+        if(mapParts.length && mapSeq>savedSeq && (!data.more || mapSeq-savedSeq>=384)) {
+          saveTile('map/'+epoch,mapSeq,mapParts.map(items=>'['+items.join(',')+']'));
+          savedSeq=mapSeq;
+        }
         mapLoading=data.more;
         if (data.more) mapTimer=setTimeout(loadMap,150);
         break;
@@ -330,9 +388,11 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
           commitTimer = waitingId = null;
           for (const id of remote.keys()) dropRemote(id);
           cancelTiles();
+          clearTiles();
           tileCache.clear();
           tileBytes=0;
-          mapSeq=0;
+          mapSeq=mapSize=savedSeq=0;
+          mapParts=[];
           resetBoard();
           for (const [id,entry] of pending) {
             if ((entry.epoch ?? 1) < epoch) {
@@ -346,7 +406,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         }
         retry = 0;
         clearTimeout(mapTimer);
-        loadMap();
+        resumeMap();
         synced = true;
         flush();
         break;
@@ -508,7 +568,8 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     rejoin() { ended=false; reconnect(true); },
     identify,
     invalidateCoverage() { cancelTiles(); complete=subscription=null; },
-    setViewport(box) {
+    setViewport(box,zoom=1) {
+      lod=zoom<=0.125?2:zoom<=0.5?1:0;
       camera = box;
       locate();
       if (!subscription && socket?.readyState === WebSocket.OPEN) {

@@ -52,7 +52,7 @@ export class StrokeIndex {
 
   add(stroke) {
     const previous = this.byId.get(stroke.id);
-    if (previous && (previous.stroke.seq === stroke.seq || stroke.seq == null)) return;
+    if (previous && ((previous.stroke.seq === stroke.seq && (previous.stroke.lod||0)<=(stroke.lod||0)) || stroke.seq == null)) return;
     if (previous) this.remove(stroke.id);
     const entry = { stroke, box: boundsOf(stroke), order: ++this.serial, keys: [] };
     this.byId.set(stroke.id, entry);

@@ -183,7 +183,7 @@ function updateView() {
   view.y = limit(view.y, -LIMIT, LIMIT - height / view.zoom);
   // Pass by value: the worker and the immediate overlay share this transform.
   renderer.setView({ ...view });
-  network.setViewport([view.x, view.y, view.x + width / view.zoom, view.y + height / view.zoom]);
+  network.setViewport([view.x, view.y, view.x + width / view.zoom, view.y + height / view.zoom],view.zoom);
   const label=Math.round(view.zoom*100)+'%';
   if (byId('zoom-value').textContent!==label) byId('zoom-value').textContent=label;
   const coords = byId('coordinates');

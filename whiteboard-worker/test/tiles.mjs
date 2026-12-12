@@ -34,3 +34,14 @@ assert.equal(seq,300);
 tiles.invalidate([1023,0,1025,10]);
 assert.ok(tiles.manifest(area,302).every(id=>!updated.includes(id)));
 assert.equal(new Tiles().page(ids[0],0,history,{level:0}),null);
+
+const recovered=new Tiles();
+const base=await tiles.describe(tiles.manifest(area,302),'board',3);
+const restored=await recovered.describe(recovered.manifest(area,302),'board',3);
+assert.deepEqual(restored,base);
+const reset=new Tiles();
+assert.notEqual((await reset.describe(reset.manifest(area,302),'board',4))[0].id,base[0].id);
+const delta=new Tiles();
+const [id]=delta.manifest(area,300);
+const extra=JSON.parse(delta.page(id,290,history,{level:0},true));
+assert.deepEqual(extra.strokes.map(s=>s.seq),Array.from({length:10},(_,i)=>291+i));

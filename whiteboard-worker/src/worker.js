@@ -199,9 +199,9 @@ export class Whiteboard extends DurableObject {
       const visitor=request.headers.get('X-Board-Visitor');
       const session=[...this.sessions.values()].find(s=>s.state.visitor===visitor);
       if(level>=4 || !session || session.state.until<=Date.now() ||
-         !session.tileIds?.includes(id) || !consume(session.budgets,'tile'))
+         !session.tileIds?.has(id) || !consume(session.budgets,'tile'))
         return new Response(null,{status:403});
-      const body=this.tiles.page(id,Number(after),this.history,this.meter);
+      const body=this.tiles.page(session.tileIds.get(id),Number(after),this.history,this.meter,request.headers.get('X-Board-Delta')==='1');
       this.protect();
       if(!body) return new Response(null,{status:409});
       return new Response(body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}});
@@ -430,8 +430,7 @@ export class Whiteboard extends DurableObject {
       return;
     }
     if (msg.type === 'view' || msg.type === 'more') {
-      this.readPage(ws, session, msg);
-      return;
+      return this.readPage(ws, session, msg);
     }
     if (msg.type === 'cancel' && validId(msg.id)) {
       if (state.preview?.id === msg.id) {
@@ -532,7 +531,7 @@ export class Whiteboard extends DurableObject {
     }
   }
 
-  readPage(ws, session, msg) {
+  async readPage(ws, session, msg) {
     const {state,budgets}=session;
     const request = msg.request;
     if (!Number.isSafeInteger(request) || request < 0) {
@@ -559,9 +558,14 @@ export class Whiteboard extends DurableObject {
       if(msg.tiles===true) {
         state.after=null;
         state.cached=null;
-        session.tileIds=this.tiles.manifest(state.box,state.through);
+        const lod=[1,2].includes(msg.lod)?msg.lod:0;
+        const local=this.tiles.manifest(state.box,state.through,lod);
+        const epoch=this.epoch;
         ws.serializeAttachment(state);
-        send(ws,{type:'tiles',request,epoch:this.epoch,ids:session.tileIds});
+        const tiles=await this.tiles.describe(local,this.ctx.id.toString(),epoch);
+        if(state.request!==request || this.epoch!==epoch || !this.sessions.has(ws)) return;
+        session.tileIds=new Map(tiles.map(({id},i)=>[id,local[i]]));
+        send(ws,{type:'tiles',request,epoch,ids:tiles.map(t=>t.id),tiles});
         return;
       }
     }
