@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自動畫額度管理｜PJMI</title><link rel="stylesheet" href="/board.css"><script defer src="/admin/reset.js"></script></head>
+<body><main class="admin"><a href="/">回到共享白板</a>
+<h1>重置今日自動畫額度</h1>
+<p>重置後，每個選定的 IP 今天可再使用 10 次。每天台灣時間午夜自動重算。</p>
+<form id="reset">
+<label>管理員金鑰<input type="password" id="key" required autocomplete="off"></label>
+<label>重置範圍<select id="scope"><option value="ip">指定 IP</option><option value="all">全部使用者</option></select></label>
+<label id="target">完整 IPv4 或 IPv6 位址<input id="ip" required maxlength="64" placeholder="203.0.113.10"></label>
+<button>重置今日額度</button><p id="result" role="status"></p>
+</form></main></body></html>

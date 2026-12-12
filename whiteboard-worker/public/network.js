@@ -20,8 +20,9 @@ function openOutbox() {
   });
 }
 
-export function connectBoard({ resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
+export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
+  let robotReply;
   let epoch = 1, synced = false;
   try { epoch = Number(localStorage.boardEpoch) || 1; } catch {}
   const pending = new Map();
@@ -84,7 +85,7 @@ export function connectBoard({ resetBoard, identity, onColor, onLocation, stateC
   function flush() {
     if (!synced || waitingId || commitTimer || socket?.readyState !== WebSocket.OPEN) return;
     const next = pending.values().next().value;
-    if (!next || !send({ type: 'commit', epoch: next.epoch ?? 1, stroke: next.stroke })) return;
+    if (!next || !send({ type: 'commit', job:next.job, epoch: next.epoch ?? 1, stroke: next.stroke })) return;
     waitingId = next.stroke.id;
     commitTimer = setTimeout(() => socket?.close(4000, 'ack timeout'), 20000);
   }
@@ -155,6 +156,12 @@ export function connectBoard({ resetBoard, identity, onColor, onLocation, stateC
     let data;
     try { data = JSON.parse(message); } catch { return; }
     switch (data.type) {
+      case 'quota': onQuota(data.left); break;
+      case 'robot':
+        onQuota(data.left);
+        robotReply?.(data);
+        robotReply=null;
+        break;
       case 'epoch':
         if (data.epoch > epoch) {
           epoch = data.epoch;
@@ -256,6 +263,8 @@ export function connectBoard({ resetBoard, identity, onColor, onLocation, stateC
     ws.onclose = () => {
       if (ws !== socket) return;
       synced = false;
+      robotReply?.({});
+      robotReply=null;
       clearTimeout(commitTimer);
       clearTimeout(pingTimer);
       clearTimeout(pageTimer);
@@ -317,6 +326,13 @@ export function connectBoard({ resetBoard, identity, onColor, onLocation, stateC
       if (viewTimer) return;
       viewTimer = setTimeout(() => { viewTimer = null; subscribe(); }, 100);
     },
+    quota() { send({type:'quota'}); },
+    startRobot(color,count) {
+      return new Promise(resolve=>{
+        if (!synced || robotReply || !send({type:'robot',color,count,epoch})) return resolve({});
+        robotReply=resolve;
+      });
+    },
     robotReady() { return synced && socket?.readyState === WebSocket.OPEN && pending.size < 3; },
     canDraw() {
       if (pending.size < MAX_QUEUED) return true;
@@ -328,8 +344,8 @@ export function connectBoard({ resetBoard, identity, onColor, onLocation, stateC
       if (socket?.bufferedAmount < 65536) send({ type: 'preview', epoch, stroke });
     },
     cancel(id) { send({ type: 'cancel', id }); },
-    commit(stroke) {
-      const entry = { stroke, epoch, created: performance.timeOrigin + performance.now() };
+    commit(stroke,job) {
+      const entry = { stroke, job, epoch, created: performance.timeOrigin + performance.now() };
       pending.set(stroke.id, entry);
       store(outbox => outbox.put(entry));
       notice = '';

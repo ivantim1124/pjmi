@@ -73,6 +73,9 @@ function stateChanged(state, count, pending, notice) {
   byId('presence').textContent = count == null ? '—' : String(count);
 }
 const network = connectBoard({
+  onQuota(left) {
+    byId('quota').textContent = '此 IP 今日剩餘 '+left+' / 10 次';
+  },
   resetBoard() {
     stopRobot();
     active = null;
@@ -433,9 +436,18 @@ const bot = byId('bot'), sample = byId('sample'), sampleCtx = sample.getContext(
 const photo = byId('photo'), place = byId('place'), estimate = byId('estimate');
 const job = byId('job'), progress = byId('progress');
 let paths = [], source, tracer, placing = false, robotTimer, selection = 0;
-byId('robot').onclick = () => bot.showModal();
+const robotColor = byId('robot-color');
+let runId=0;
+robotColor.value = color;
+robotColor.onchange = () => { robotColor.dataset.chosen='yes'; trace(); };
+byId('robot').onclick = () => {
+  if (!source && !robotColor.dataset.chosen) robotColor.value=color;
+  network.quota();
+  bot.showModal();
+};
 byId('dismiss').onclick = () => bot.close();
 function stopRobot() {
+  runId++;
   clearInterval(robotTimer);
   placing = false;
   job.hidden = true;
@@ -462,7 +474,7 @@ function trace() {
     sampleCtx.save();
     sampleCtx.translate((640-w*factor)/2,(360-h*factor)/2);
     sampleCtx.scale(factor,factor);
-    sampleCtx.strokeStyle = color;
+    sampleCtx.strokeStyle = robotColor.value;
     sampleCtx.lineWidth = 1.15;
     sampleCtx.lineCap = sampleCtx.lineJoin = 'round';
     for (const path of paths) {
@@ -516,12 +528,21 @@ place.onclick = () => {
   job.hidden = false;
   progress.textContent = '點選畫布，指定圖案中心';
 };
-function drawRobot(point) {
+async function drawRobot(point) {
   placing = false;
   const {x,y} = world(point), {w,h} = source;
   const scale = Number(byId('scale').value)*Math.min(size.width/w,size.height/h)/view.zoom;
   const width = limit(scale*1.15,.25,128);
-  const lines = paths;
+  const lines = paths, tint=robotColor.value, run=++runId;
+  progress.textContent='確認今日額度…';
+  const reply=await network.startRobot(tint,lines.length);
+  if (run!==runId) return;
+  if (!reply.job) {
+    stopRobot();
+    estimate.textContent=reply.left===0?'今日額度已用完，請明天再試。':'尚未連線，請稍後重試。';
+    bot.showModal();
+    return;
+  }
   let i = 0;
   function step() {
     if (!network.robotReady()) {
@@ -529,9 +550,9 @@ function drawRobot(point) {
       return;
     }
     const points = lines[i].map(([u,v]) => [limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
-    const stroke = {id:newId(),color,width,points};
+    const stroke = {id:newId(),color:tint,width,points};
     renderer.setPreview(stroke.id,stroke);
-    network.commit(stroke);
+    network.commit(stroke,reply.job);
     progress.textContent = '繪製中 '+(++i)+' / '+lines.length;
     if (i === lines.length) stopRobot();
   }
