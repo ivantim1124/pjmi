@@ -29,6 +29,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
   const remote = new Map();
   let socket, connection = 'connecting', online = null, notice = '';
   let camera, subscription, request = 0;
+  let handshakeTimer, heartbeat;
   let reconnectTimer, viewTimer, pageTimer, commitTimer, pingTimer, remoteTimer;
   let retry = 0, waitingId = null, busyDelay = 300, parked = false;
 
@@ -163,6 +164,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
         robotReply=null;
         break;
       case 'epoch':
+        clearTimeout(handshakeTimer);
         if (data.epoch > epoch) {
           epoch = data.epoch;
           try { localStorage.boardEpoch = epoch; } catch {}
@@ -181,6 +183,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
           subscribe(true);
           status();
         }
+        retry = 0;
         synced = true;
         flush();
         break;
@@ -230,7 +233,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
 
   function reconnect(immediate = false) {
     clearTimeout(reconnectTimer);
-    if (parked || socket || !navigator.onLine) return;
+    if (parked || socket) return;
     const delay = immediate ? 0 : Math.min(15000, 450 * 2 ** Math.min(retry++, 5)) + Math.random() * 300;
     reconnectTimer = setTimeout(open, delay);
   }
@@ -249,19 +252,22 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
       return;
     }
     socket = ws;
+    handshakeTimer = setTimeout(() => disconnect(ws), 12000);
     ws.onopen = () => {
       if (socket !== ws) return ws.close();
       identify();
-      retry = 0;
+      heartbeat = setInterval(() => probe(ws), 25000);
       connection = 'online';
       status();
       subscribe(true);
       flush();
     };
     ws.onmessage = e => { if (ws === socket) handle(e.data); };
-    ws.onerror = () => ws.close();
+    ws.onerror = () => disconnect(ws);
     ws.onclose = () => {
       if (ws !== socket) return;
+      clearInterval(heartbeat);
+      clearTimeout(handshakeTimer);
       synced = false;
       robotReply?.({});
       robotReply=null;
@@ -279,11 +285,23 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
     };
   }
 
+  function disconnect(ws) {
+    if (!ws || ws !== socket) return;
+    ws.onclose();
+    try { ws.close(); } catch {}
+  }
+
+  function probe(ws) {
+    if (ws !== socket) return;
+    if (!send('ping')) return disconnect(ws);
+    clearTimeout(pingTimer);
+    pingTimer = setTimeout(() => disconnect(ws), 12000);
+  }
+
   function revalidate() {
     if (!socket) return reconnect(true);
-    if (!send('ping')) return;
-    clearTimeout(pingTimer);
-    pingTimer = setTimeout(() => socket?.close(4000, 'ping timeout'), 12000);
+    if (socket.readyState === WebSocket.CONNECTING) return;
+    probe(socket);
     subscribe(true);
   }
   window.addEventListener('online', revalidate);
@@ -292,11 +310,7 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
     connection = 'offline';
     online = null;
     status();
-    const stale = socket;
-    if (stale) {
-      stale.close();
-      stale.onclose();
-    }
+    disconnect(socket);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') revalidate();
@@ -304,13 +318,12 @@ export function connectBoard({ onQuota, resetBoard, identity, onColor, onLocatio
   window.addEventListener('pagehide', () => {
     parked = true;
     clearTimeout(reconnectTimer);
-    socket?.close();
+    disconnect(socket);
   });
   window.addEventListener('pageshow', e => {
     if (e.persisted) { parked = false; revalidate(); }
   });
-  if (navigator.onLine) open();
-  else { connection = 'offline'; status(); }
+  open();
 
   return {
     identify,

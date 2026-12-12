@@ -75,13 +75,13 @@ export class Whiteboard extends DurableObject {
     this.history = new History(ctx.storage);
     this.colors = ctx.storage.sql;
     this.colors.exec('CREATE TABLE IF NOT EXISTS colors (token TEXT PRIMARY KEY, color TEXT NOT NULL)');
-    this.colors.exec('CREATE INDEX IF NOT EXISTS usage_day ON robot_usage(day)');
-    this.colors.exec('CREATE INDEX IF NOT EXISTS jobs_expiry ON robot_jobs(expires)');
     this.colors.exec('CREATE TABLE IF NOT EXISTS board_epoch (id INTEGER PRIMARY KEY, epoch INTEGER NOT NULL)');
     this.colors.exec('INSERT OR IGNORE INTO board_epoch VALUES (1,1)');
     this.epoch = this.colors.exec('SELECT epoch FROM board_epoch WHERE id=1').one().epoch;
     this.colors.exec('CREATE TABLE IF NOT EXISTS robot_usage (ip TEXT PRIMARY KEY, day INTEGER, used INTEGER)');
     this.colors.exec('CREATE TABLE IF NOT EXISTS robot_jobs (id TEXT PRIMARY KEY, ip TEXT, color TEXT, remaining INTEGER, expires INTEGER, epoch INTEGER)');
+    this.colors.exec('CREATE INDEX IF NOT EXISTS usage_day ON robot_usage(day)');
+    this.colors.exec('CREATE INDEX IF NOT EXISTS jobs_expiry ON robot_jobs(expires)');
     this.sessions = new Map();
     this.previews = new Map();
     this.budgets = new Map();
