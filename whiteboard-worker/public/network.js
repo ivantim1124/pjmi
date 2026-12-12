@@ -169,6 +169,16 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     let data;
     try { data = JSON.parse(message); } catch { return; }
     switch (data.type) {
+      case 'maintenance':
+        ended=true;
+        clearTimeout(handshakeTimer);
+        onSeat(data);
+        setTimeout(() => {
+          ended=false;
+          onSeat({type:'connecting'});
+          reconnect(true);
+        }, data.remaining + Math.random()*15000);
+        break;
       case 'duplicate':
       case 'expired':
         ended=true;
@@ -282,7 +292,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
   function reconnect(immediate = false) {
     clearTimeout(reconnectTimer);
     if (ended || parked || socket) return;
-    const delay = immediate ? 0 : Math.min(15000, 450 * 2 ** Math.min(retry++, 5)) + Math.random() * 300;
+    const delay = immediate ? 0 : Math.min(60000, 450 * 2 ** Math.min(retry++, 8)) + Math.random() * 300;
     reconnectTimer = setTimeout(open, delay);
   }
 

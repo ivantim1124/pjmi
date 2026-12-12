@@ -36,6 +36,12 @@ function address(value) {
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
+    // Account read suspension. Expire automatically at the announced UTC reset.
+    const until = Date.parse('2026-12-13T00:00:00Z');
+    const remaining = until - Date.now();
+    const suspended = url.hostname === 'whiteboard.pjmi.dpdns.org' && remaining > 0;
+    if (suspended && url.pathname.startsWith('/admin/'))
+      return new Response('Maintenance', {status:503, headers:{'Retry-After':String(Math.ceil(remaining/1000))}});
     if (url.pathname === '/admin/robot-reset') {
       if (request.method !== 'POST' || !env.ROBOT_ADMIN_KEY ||
           request.headers.get('Authorization') !== 'Bearer ' + env.ROBOT_ADMIN_KEY)
@@ -54,6 +60,13 @@ export default {
     }
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) return new Response('Invalid origin', { status: 403 });
+    if (suspended) {
+      const [client, server] = Object.values(new WebSocketPair());
+      server.accept();
+      server.send(JSON.stringify({type:'maintenance',remaining}));
+      server.close(4013,'Read quota');
+      return new Response(null,{status:101, webSocket:client});
+    }
     return env.BOARD.get(env.BOARD.idFromName('public')).fetch(request);
   },
 };
@@ -148,6 +161,7 @@ export class Whiteboard extends DurableObject {
         this.colors.exec('DELETE FROM strokes');
         return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
       });
+      this.history.reset();
       this.previews.clear();
       for (const [ws,{state}] of this.sessions) {
         state.preview = state.after = null;
@@ -271,9 +285,7 @@ export class Whiteboard extends DurableObject {
         send(ws,{type:'overview',marks:[],more:true});
         return;
       }
-      const rows=this.colors.exec('SELECT seq,body FROM strokes WHERE seq>? ORDER BY seq LIMIT 49',msg.after).toArray();
-      const marks=rows.slice(0,48).map(row=>miniature(row.seq,JSON.parse(row.body)));
-      send(ws,{type:'overview',marks,more:rows.length>48});
+      send(ws,{type:'overview',...this.history.overview(msg.after,miniature)});
       return;
     }
     if (msg.type==='quota') {

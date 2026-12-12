@@ -79,8 +79,24 @@ function tileKeys(box, level, base) {
   return keys;
 }
 
+// Bound both string payload and entry overhead per live board.
+class Cache extends Map {
+  constructor(limit) { super(); this.limit=limit; this.bytes=0; }
+  put(key,value) {
+    if (this.has(key)) return;
+    this.set(key,value);
+    this.bytes+=value.length*2+128;
+    while (this.bytes>this.limit) {
+      const first=this.keys().next().value;
+      this.bytes-=this.get(first).length*2+128;
+      this.delete(first);
+    }
+  }
+}
+
 export class History {
   constructor(storage) {
+    this.reset();
     this.storage = storage;
     this.sql = storage.sql;
     this.sql.exec(`
@@ -94,8 +110,15 @@ export class History {
     `);
   }
 
+  reset() {
+    this.high=null;
+    this.bounds=[];
+    this.bodies=new Cache(16*1024*1024);
+    this.minis=new Cache(8*1024*1024);
+  }
+
   latest() {
-    return this.sql.exec('SELECT COALESCE(MAX(seq), 0) AS seq FROM strokes').one().seq;
+    return this.high ??= this.sql.exec('SELECT COALESCE(MAX(seq), 0) AS seq FROM strokes').one().seq;
   }
 
   store(stroke, box) {
@@ -103,7 +126,7 @@ export class History {
     const existing = this.sql.exec('SELECT seq, body FROM strokes WHERE id = ?', stroke.id).toArray()[0];
     if (existing) return { seq: existing.seq, duplicate: true, conflict: existing.body !== body };
 
-    return this.storage.transactionSync(() => {
+    const result = this.storage.transactionSync(() => {
       const { seq } = this.sql.exec(
         'INSERT INTO strokes(id,body,x0,y0,x1,y1) VALUES(?,?,?,?,?,?) RETURNING seq',
         stroke.id, body, ...box,
@@ -119,9 +142,70 @@ export class History {
         seq, JSON.stringify(keys));
       return { seq, duplicate: false, conflict: false };
     });
+    this.high=result.seq;
+    this.bodies.put(result.seq,body);
+    return result;
+  }
+
+  // The only deletion is a full reset. Load bounds incrementally, once per
+  // resident object, with keyset pagination even if sequence numbers have gaps.
+  select(after,through,limit,box,cached) {
+    const rows=this.bounds;
+    let lo=0, hi=rows.length;
+    while(lo<hi) {
+      const mid=(lo+hi)>>>1;
+      if(rows[mid].seq<=after) lo=mid+1;
+      else hi=mid;
+    }
+    const ids=[];
+    while(ids.length<limit) {
+      if(lo===rows.length) {
+        const last=rows.at(-1)?.seq || 0;
+        if(last>=through) break;
+        const batch=this.sql.exec('SELECT seq,x0,y0,x1,y1 FROM strokes WHERE seq>? ORDER BY seq LIMIT 256',last);
+        for(const r of batch) rows.push({seq:r.seq,box:[r.x0,r.y0,r.x1,r.y1]});
+        if(lo===rows.length) break;
+      }
+      const row=rows[lo++];
+      if(row.seq>through) break;
+      if(row.seq>after && (!box || (overlaps(row.box,box) && !overlaps(row.box,cached)))) ids.push(row.seq);
+    }
+    return ids;
+  }
+
+  read(ids) {
+    const missing=ids.filter(id=>!this.bodies.has(id));
+    const found=new Map(ids.map(id=>[id,this.bodies.get(id)]));
+    if(missing.length) {
+      const query='SELECT seq,body FROM strokes WHERE seq IN ('+missing.map(()=>'?').join(',')+')';
+      for(const {seq,body} of this.sql.exec(query,...missing)) {
+        found.set(seq,body);
+        this.bodies.put(seq,body);
+      }
+    }
+    return ids.map(seq=>({...JSON.parse(found.get(seq)),seq}));
+  }
+
+  overview(after,miniature) {
+    const high=this.latest();
+    const ids=high>50000
+      ? Array.from(this.sql.exec('SELECT seq FROM strokes WHERE seq>? ORDER BY seq LIMIT 49',after),r=>r.seq)
+      : this.select(after,high,49);
+    const page=ids.slice(0,48);
+    const marks=new Map(page.map(id=>[id,this.minis.get(id)]));
+    for(const stroke of this.read(page.filter(id=>!marks.get(id)))) {
+      const body=JSON.stringify(miniature(stroke.seq,stroke));
+      marks.set(stroke.seq,body);
+      this.minis.put(stroke.seq,body);
+    }
+    return {marks:page.map(id=>JSON.parse(marks.get(id))),more:ids.length>48};
   }
 
   page(box, after, through, cached) {
+    if(through<=50000) {
+      const ids=this.select(after,through,PAGE_SIZE+1,box,cached);
+      return {strokes:this.read(ids.slice(0,PAGE_SIZE)),after:ids.length>PAGE_SIZE?ids[PAGE_SIZE-1]:null};
+    }
     // Skip whole strokes already delivered for the previous completed view.
     const exclude = cached ? 'AND (s.x1 < ? OR s.y1 < ? OR s.x0 > ? OR s.y0 > ?)' : '';
     const seqs = new Set();
@@ -145,11 +229,6 @@ export class History {
     const page = sorted.slice(0, PAGE_SIZE);
     const next = sorted.length > PAGE_SIZE ? page[page.length - 1] : null;
     if (!page.length) return { strokes: [], after: null };
-    const marks = this.sql.exec(
-      'SELECT seq, body FROM strokes WHERE seq IN (' + page.map(() => '?').join(',') + ') ORDER BY seq',
-      ...page,
-    );
-    const strokes = Array.from(marks, row => ({ ...JSON.parse(row.body), seq: row.seq }));
-    return { strokes, after: next };
+    return { strokes:this.read(page), after:next };
   }
 }
