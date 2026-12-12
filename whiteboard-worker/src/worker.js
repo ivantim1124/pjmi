@@ -10,15 +10,15 @@ const LIMITS = {
   view: [6, 12], more: [20, 40], allCommits: [80, 120],
 };
 
-function consume(buckets, name) {
+function consume(buckets, name, count=1) {
   const [rate, capacity] = LIMITS[name];
   const now = Date.now();
   const previous = buckets.get(name);
   const available = previous
     ? Math.min(capacity, previous.tokens + Math.max(0, now - previous.at) * rate / 1000)
     : capacity;
-  if (available < 1) return false;
-  buckets.set(name, { tokens: available - 1, at: now });
+  if (available < count) return false;
+  buckets.set(name, { tokens: available - count, at: now });
   return true;
 }
 
@@ -140,7 +140,7 @@ export class Whiteboard extends DurableObject {
     }
   }
 
-  allowsJob(id,ip,color) {
+  allowsJob(id,ip,color,replay=false) {
     let job=this.jobs.get(id);
     if(!job) {
       job=this.colors.exec('SELECT ip,color,epoch,remaining,expires FROM robot_jobs WHERE id=?',id).toArray()[0];
@@ -148,7 +148,7 @@ export class Whiteboard extends DurableObject {
       if(this.jobs.size>=128) this.jobs.delete(this.jobs.keys().next().value);
       this.jobs.set(id,job);
     }
-    return job.ip===ip && job.epoch===this.epoch && job.remaining>0 &&
+    return job.ip===ip && job.epoch===this.epoch && (replay || job.remaining>0) &&
       job.expires>Date.now() && job.color.split(',').includes(color);
   }
 
@@ -233,6 +233,7 @@ export class Whiteboard extends DurableObject {
     const state = sessionState();
     state.ip=address(request.headers.get('CF-Connecting-IP')) || 'unknown';
     state.visitor=visitor;
+    state.batch=new URL(request.url).searchParams.get('batch')==='1';
     for (const {state:other} of this.sessions.values()) {
       if (other.visitor===visitor) {
         send(server,{type:'duplicate'});
@@ -287,7 +288,7 @@ export class Whiteboard extends DurableObject {
       state.until=added?.until_ms ?? this.colors.exec('SELECT until_ms FROM turns WHERE visitor=?',state.visitor).one().until_ms;
       ws.serializeAttachment(state);
       this.sessions.set(ws,{state,budgets:new Map()});
-      send(ws,{type:'admitted',remaining:state.until-now});
+      send(ws,{type:'admitted',batch:true,remaining:state.until-now});
       send(ws,{type:'quota',left:this.quota(state.ip)});
       send(ws,{type:'epoch',epoch:this.epoch});
       for(const [peer,session] of this.sessions)
@@ -331,7 +332,7 @@ export class Whiteboard extends DurableObject {
     const session = this.sessions.get(ws);
     if (!session) return;
     if (session.state.until<=Date.now()) return this.balance();
-    if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) {
+    if (typeof raw !== 'string' || raw.length > 96*1024) {
       ws.close(1009, 'Message too large');
       return;
     }
@@ -346,6 +347,15 @@ export class Whiteboard extends DurableObject {
       return;
     }
     const { state, budgets } = session;
+    if(msg.type==='commits') {
+      if(!Array.isArray(msg.strokes) || msg.strokes.length<2 || msg.strokes.length>8 ||
+         msg.strokes.some(stroke=>JSON.stringify(stroke).length>MAX_MESSAGE-128)) {
+        send(ws,{type:'split'});
+        return;
+      }
+      return this.commitGroup(ws,state,budgets,msg,msg.strokes);
+    }
+    if(raw.length>MAX_MESSAGE) { ws.close(1009,'Message too large'); return; }
     if (msg.type==='overview') {
       if (msg.epoch!==this.epoch || !Number.isSafeInteger(msg.after) || msg.after<0) return;
       if (!consume(budgets,'overview')) {
@@ -416,72 +426,91 @@ export class Whiteboard extends DurableObject {
       send(ws, { type: 'error', code: 'invalid' });
       return;
     }
+    if(msg.type==='commit') return this.commitGroup(ws,state,budgets,msg,[msg.stroke]);
     const id = validId(msg.stroke?.id) ? msg.stroke.id : undefined;
-    if (!consume(budgets, msg.type) || (msg.type === 'commit' && !consume(this.budgets, 'allCommits'))) {
-      if (msg.type === 'commit') send(ws, { type: 'error', code: 'busy', id });
-      return;
-    }
-    if ((msg.epoch ?? 1) !== this.epoch) {
-      send(ws,{type:'epoch',epoch:this.epoch});
-      if (msg.type === 'commit') send(ws,{type:'error',code:'invalid',id});
-      return;
-    }
-    const parsed = parseStroke(msg.stroke);
-    const robot = msg.job != null;
-    const raster=parsed?.stroke.kind==='swath';
-    const allowed = robot && parsed && (raster ? msg.type==='commit' : !parsed.stroke.kind || parsed.stroke.kind==='hatch') && validId(msg.job) &&
-      this.allowsJob(msg.job,state.ip || 'unknown',raster?'rgb565':parsed.stroke.color);
-    if (!parsed || (robot ? !allowed : raster || parsed.stroke.kind==='hatch' || !state.color || parsed.stroke.color !== state.color)) {
-      send(ws, { type: 'error', code: 'invalid', id });
-      return;
-    }
+    if(!consume(budgets,'preview') || (msg.epoch ?? 1)!==this.epoch) return;
+    const parsed=this.authorize(state,msg,msg.stroke);
+    if(!parsed) return;
     const { stroke, box } = parsed;
     const owner = this.previews.get(id);
     if (owner && owner !== ws) {
       send(ws, { type: 'error', code: 'busy', id });
       return;
     }
-    if (msg.type === 'preview') {
-      if (state.preview?.id !== id) this.clearPreview(ws, state);
-      const previousBox = state.preview?.box;
-      this.previews.set(id, ws);
-      state.preview = { id, box };
-      ws.serializeAttachment(state);
-      if (previousBox) {
-        for (const [peer, session] of this.sessions) {
-          if (peer !== ws && overlaps(session.state.box, previousBox) && !overlaps(session.state.box, box))
-            send(peer, { type:'cancel', id });
-        }
+    if (state.preview?.id !== id) this.clearPreview(ws, state);
+    const previousBox = state.preview?.box;
+    this.previews.set(id, ws);
+    state.preview = { id, box };
+    ws.serializeAttachment(state);
+    if (previousBox) {
+      for (const [peer, session] of this.sessions) {
+        if (peer !== ws && overlaps(session.state.box, previousBox) && !overlaps(session.state.box, box))
+          send(peer, { type:'cancel', id });
       }
-      this.publish(ws, box, { type: 'preview', stroke });
-      return;
     }
-    let result;
+    this.publish(ws, box, { type: 'preview', stroke });
+  }
+
+  authorize(state,msg,input) {
+    const parsed=parseStroke(input);
+    if(!parsed) return null;
+    const {kind,color}=parsed.stroke;
+    if(msg.job==null) return kind!=='swath' && kind!=='hatch' && state.color===color ? parsed:null;
+    const raster=kind==='swath';
+    if(!validId(msg.job) || (raster ? msg.type==='preview' : kind && kind!=='hatch')) return null;
+    return this.allowsJob(msg.job,state.ip || 'unknown',raster?'rgb565':color,msg.type!=='preview') ? parsed:null;
+  }
+
+  commitGroup(ws,state,budgets,msg,strokes) {
+    const count=strokes.length;
+    const id=strokes[0]?.id;
+    const reject=()=>send(ws,count>1?{type:'split'}:{type:'error',code:'invalid',id});
+    const busy=()=>send(ws,{type:'error',code:'busy',id:strokes.at(-1)?.id});
+    if(!consume(budgets,'commit',count) || !consume(this.budgets,'allCommits',count)) return busy();
+    if((msg.epoch??1)!==this.epoch) {
+      send(ws,{type:'epoch',epoch:this.epoch});
+      return reject();
+    }
+    const items=strokes.map(input=>this.authorize(state,msg,input));
+    if(items.some(item=>!item) || new Set(strokes.map(s=>s.id)).size!==count) return reject();
+    if(strokes.some(s=>this.previews.has(s.id) && this.previews.get(s.id)!==ws)) return busy();
+
+    const job=msg.job!=null ? this.jobs.get(msg.job):null;
+    const exhausted=new Error('Job exhausted');
+    let results,charged=0;
     try {
-      result = this.history.store(stroke, box);
-      if (robot && !result.duplicate) {
-        this.colors.exec('UPDATE robot_jobs SET remaining=remaining-1 WHERE id=?',msg.job);
-        this.jobs.get(msg.job).remaining--;
+      results=this.history.storeMany(items,job ? n=>{
+        if(n>job.remaining) throw exhausted;
+        this.colors.exec('UPDATE robot_jobs SET remaining=remaining-? WHERE id=?',n,msg.job);
+        charged=n;
+      }:null);
+    } catch(error) {
+      if(error===exhausted) return reject();
+      console.error('Could not persist whiteboard strokes',error?.name);
+      return busy();
+    }
+    if(job) job.remaining-=charged;
+    const updates=[],replies=[];
+    items.forEach(({stroke,box},i)=>{
+      const {seq,duplicate,conflict}=results[i];
+      const id=stroke.id;
+      if(state.preview?.id===id) {
+        this.clearPreview(ws,state,duplicate);
+        ws.serializeAttachment(state);
       }
-    } catch (error) {
-      console.error('Could not persist whiteboard stroke', error?.name);
-      send(ws, { type: 'error', code: 'busy', id });
-      return;
+      if(!duplicate) updates.push({box,stroke:{...stroke,seq},mark:miniature(seq,stroke)});
+      replies.push(conflict?{type:'error',code:'conflict',id}:{type:'ack',id,seq});
+    });
+    for(const [peer,session] of this.sessions) {
+      const messages=[];
+      for(const {box,stroke,mark} of updates) {
+        if(peer!==ws && overlaps(session.state.box,box)) messages.push({type:'commit',stroke});
+        messages.push({type:'mapInk',mark});
+      }
+      if(peer===ws) messages.push(...replies);
+      if(session.state.batch && messages.length>1) send(peer,{type:'bundle',messages});
+      else for(const message of messages) send(peer,message);
     }
-    if (state.preview?.id === id) {
-      this.clearPreview(ws, state, result.duplicate);
-      ws.serializeAttachment(state);
-    }
-    if (result.conflict) {
-      send(ws, { type: 'error', code: 'conflict', id });
-      return;
-    }
-    if (!result.duplicate) {
-      this.publish(ws, box, { type: 'commit', stroke: { ...stroke, seq: result.seq } });
-      const update=JSON.stringify({type:'mapInk',mark:miniature(result.seq,stroke)});
-      for (const peer of this.sessions.keys()) send(peer,update);
-    }
-    send(ws, { type: 'ack', id, seq: result.seq });
   }
 
   readPage(ws, { state, budgets }, msg) {
@@ -528,6 +557,7 @@ export class Whiteboard extends DurableObject {
 
   webSocketClose(ws) {
     this.disconnect(ws);
+    try { ws.close(1000,'Closed'); } catch {}
   }
 
   webSocketError(ws) {

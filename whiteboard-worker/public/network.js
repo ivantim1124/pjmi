@@ -43,6 +43,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
   let reconnectTimer, viewTimer, pageTimer, commitTimer, pingTimer, remoteTimer;
   let retry = 0, waitingId = null, busyDelay = 300, parked = false;
 
+  let batching=false, single=false;
   let locationTimer;
   function locate() {
     if (locationTimer) return;
@@ -95,10 +96,31 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
 
   function flush() {
     if (!synced || waitingId || commitTimer || socket?.readyState !== WebSocket.OPEN) return;
-    const next = pending.values().next().value;
-    if (!next || !send({ type: 'commit', job:next.job, epoch: next.epoch ?? 1, stroke: next.stroke })) return;
-    waitingId = next.stroke.id;
-    commitTimer = setTimeout(() => socket?.close(4000, 'ack timeout'), 20000);
+    const next=pending.values().next().value;
+    if(!next) return;
+    const strokes=[];
+    let length=128;
+    for(const entry of pending.values()) {
+      if(entry.job!==next.job || entry.epoch!==next.epoch) break;
+      const size=JSON.stringify(entry.stroke).length+1;
+      if(strokes.length && length+size>96*1024) break;
+      strokes.push(entry.stroke);
+      length+=size;
+      if(!batching || single || strokes.length===8) break;
+    }
+    if(batching && !single && strokes.length<8) {
+      const windowMs=next.job?220:50;
+      const age=performance.timeOrigin+performance.now()-next.created;
+      if(age>=0 && age<windowMs) {
+        commitTimer=setTimeout(()=>{commitTimer=null;flush();},Math.ceil(windowMs-age));
+        return;
+      }
+    }
+    const payload=strokes.length===1 ? {type:'commit',stroke:next.stroke} : {type:'commits',strokes};
+    if(!send({...payload,job:next.job,epoch:next.epoch??1})) return;
+    single=false;
+    waitingId=strokes.at(-1).id;
+    commitTimer = setTimeout(() => disconnect(socket), 20000);
   }
 
   function finish(id, seq) {
@@ -168,7 +190,20 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     }
     let data;
     try { data = JSON.parse(message); } catch { return; }
+    receive(data);
+  }
+
+  function receive(data) {
     switch (data.type) {
+      case 'bundle':
+        for(const part of data.messages) receive(part);
+        break;
+      case 'split':
+        clearTimeout(commitTimer);
+        commitTimer=waitingId=null;
+        single=true;
+        flush();
+        break;
       case 'maintenance':
         ended=true;
         clearTimeout(handshakeTimer);
@@ -191,6 +226,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         onSeat(data);
         break;
       case 'admitted':
+        batching=data.batch===true;
         admitted=true;
         connection='online';
         onSeat(data);
@@ -421,7 +457,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       for (const entry of pending.values()) if (entry.job===job) return true;
       return false;
     },
-    robotReady() { return synced && socket?.readyState === WebSocket.OPEN && pending.size < 3; },
+    robotReady() { return synced && socket?.readyState === WebSocket.OPEN && pending.size < (batching?8:3); },
     canDraw() {
       if (!admitted) return false;
       if (pending.size < MAX_QUEUED) return true;

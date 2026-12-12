@@ -110,23 +110,37 @@ export class History {
   }
 
   store(stroke, box) {
-    const body = JSON.stringify(stroke);
-    const inserted=this.sql.exec(
-      'INSERT INTO strokes(id,body,x0,y0,x1,y1) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING seq',
-      stroke.id,body,...box
-    ).toArray()[0];
-    if(!inserted) {
-      const existing=this.sql.exec('SELECT seq,body FROM strokes WHERE id=?',stroke.id).one();
-      return {seq:existing.seq,duplicate:true,conflict:existing.body!==body};
-    }
-    const result={seq:inserted.seq,duplicate:false,conflict:false};
-    this.high=result.seq;
-    const start=result.seq-(result.seq-1)%BLOCK;
-    if(result.seq===start || this.tail.at(-1)?.seq!==result.seq-1) this.tail=[];
-    this.tail.push({seq:result.seq,box});
-    if(this.tail.length===BLOCK) this.saveBlock(start,this.tail);
-    this.bodies.put(result.seq,body);
-    return result;
+    return this.storeMany([{stroke,box}])[0];
+  }
+
+  // RETURNING order is unspecified. Match by id and publish only after commit.
+  storeMany(items,charge) {
+    const bodies=items.map(({stroke})=>JSON.stringify(stroke));
+    const write=()=>{
+      const values=items.map(()=>'(?,?,?,?,?,?)').join(',');
+      const args=items.flatMap(({stroke,box},i)=>[stroke.id,bodies[i],...box]);
+      const added=new Map(Array.from(this.sql.exec(
+        'INSERT INTO strokes(id,body,x0,y0,x1,y1) VALUES '+values+
+        ' ON CONFLICT(id) DO NOTHING RETURNING id,seq',...args
+      ),r=>[r.id,r.seq]));
+      if(added.size && charge) charge(added.size);
+      return items.map(({stroke},i)=>{
+        if(added.has(stroke.id)) return {seq:added.get(stroke.id),duplicate:false,conflict:false};
+        const old=this.sql.exec('SELECT seq,body FROM strokes WHERE id=?',stroke.id).one();
+        return {seq:old.seq,duplicate:true,conflict:old.body!==bodies[i]};
+      });
+    };
+    const results=charge || items.length>1 ? this.storage.transactionSync(write) : write();
+    results.forEach(({seq,duplicate},i)=>{
+      if(duplicate) return;
+      this.high=seq;
+      const start=seq-(seq-1)%BLOCK;
+      if(seq===start || this.tail.at(-1)?.seq!==seq-1) this.tail=[];
+      this.tail.push({seq,box:items[i].box});
+      if(this.tail.length===BLOCK) this.saveBlock(start,this.tail);
+      this.bodies.put(seq,bodies[i]);
+    });
+    return results;
   }
 
   // Derived indexes are disposable. Only persist complete immutable ranges.

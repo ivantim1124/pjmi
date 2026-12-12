@@ -3,7 +3,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { History } from '../src/history.js';
 
 const db=new DatabaseSync(':memory:');
-const storage={sql:{exec(query,...args) {
+const storage={transactionSync(fn) {
+  db.exec('BEGIN');
+  try { const result=fn(); db.exec('COMMIT'); return result; }
+  catch(error) { db.exec('ROLLBACK'); throw error; }
+},sql:{exec(query,...args) {
   if(query.includes('CREATE TABLE')) return db.exec(query);
   const rows=db.prepare(query).all(...args);
   return {one:()=>rows[0],toArray:()=>rows,[Symbol.iterator]:()=>rows[Symbol.iterator]()};
@@ -36,3 +40,16 @@ for(let round=0;round<2;round++) {
 }
 assert.equal(add(2201).seq,2201);
 assert.equal(h.page([2202,2202,2220,2220],2200,2201).strokes.length,1);
+
+const batch=Array.from({length:8},(_,i)=>({
+  stroke:{id:'batchkey'+i,points:[[i,i]]},box:[i,i,i,i]
+}));
+assert.throws(()=>h.storeMany(batch,()=>{throw new Error('quota');}),/quota/);
+assert.equal(h.latest(),2201);
+assert.equal(db.prepare('SELECT MAX(seq) AS n FROM strokes').get().n,2201);
+let charged=0;
+const initial=h.storeMany(batch,n=>charged+=n);
+const replay=h.storeMany(batch,n=>charged+=n);
+assert.equal(charged,8);
+assert.deepEqual(replay.map(r=>r.seq),initial.map(r=>r.seq));
+assert.ok(replay.every(r=>r.duplicate && !r.conflict));
