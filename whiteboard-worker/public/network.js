@@ -317,6 +317,7 @@ export function connectBoard({ resetBoard, identity, onColor, onLocation, stateC
       if (viewTimer) return;
       viewTimer = setTimeout(() => { viewTimer = null; subscribe(); }, 100);
     },
+    robotReady() { return synced && socket?.readyState === WebSocket.OPEN && pending.size < 3; },
     canDraw() {
       if (pending.size < MAX_QUEUED) return true;
       notice = '待同步筆跡已滿，請稍後繪圖';

@@ -254,3 +254,17 @@ button:enabled:active, summary:active { background: var(--brand-soft); color: va
  #map {width:110px;height:66px}
  .atlas small {display:none}
 }
+#robot { font-size:12px; gap:1px; }
+#bot, #job { background:var(--surface); color:var(--ink); padding:18px; border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); }
+#bot { width:min(390px,94%); max-height:90dvh; overflow:auto; }
+#bot::backdrop { background:rgb(15 31 36 / 28%); }
+#bot h2 { font-size:20px; }
+#bot p { margin:10px 0; font-size:14px; color:var(--secondary); }
+#photo, #sample { width:100%; }
+#sample { display:block; background:var(--paper); margin:12px 0; border:1px solid var(--line); }
+#bot label, #bot footer, #job:not([hidden]) { display:flex; align-items:center; gap:10px; min-height:40px; }
+#bot footer { justify-content:flex-end; }
+#cut { flex:1; accent-color:var(--brand); }
+#bot button, #stop { padding:0 12px; }
+#place:enabled, #stop { background:var(--brand); color:var(--surface); }
+#job { position:absolute; bottom:80px; left:50%; transform:translateX(-50%); padding:5px 10px; font-size:14px; width:max-content; max-width:94%; }

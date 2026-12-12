@@ -74,6 +74,7 @@ function stateChanged(state, count, pending, notice) {
 }
 const network = connectBoard({
   resetBoard() {
+    stopRobot();
     active = null;
     renderer.clearHistory();
   },
@@ -320,6 +321,10 @@ board.addEventListener('pointerdown', event => {
   board.focus({ preventScroll: true });
   try { board.setPointerCapture(event.pointerId); } catch {}
   const point = local(event, board.getBoundingClientRect()), id = event.pointerId;
+  if (placing && event.button === 0) {
+    drawRobot(point);
+    return;
+  }
   pointers.set(id, { ...point, kind: event.pointerType });
   if (touchList().length >= 2) {
     if (!gesture) startPinch();
@@ -422,3 +427,114 @@ function releaseInput() {
 }
 window.addEventListener('blur', releaseInput);
 window.addEventListener('pagehide', releaseInput);
+
+// Image tracing stays local. Only ordinary, rate-limited strokes leave this tab.
+const bot = byId('bot'), sample = byId('sample'), sampleCtx = sample.getContext('2d');
+const photo = byId('photo'), place = byId('place'), estimate = byId('estimate');
+const job = byId('job'), progress = byId('progress');
+let paths = [], source, tracer, placing = false, robotTimer, selection = 0;
+byId('robot').onclick = () => bot.showModal();
+byId('dismiss').onclick = () => bot.close();
+function stopRobot() {
+  clearInterval(robotTimer);
+  placing = false;
+  job.hidden = true;
+  byId('robot').disabled = false;
+}
+byId('stop').onclick = stopRobot;
+window.addEventListener('pagehide',stopRobot);
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !job.hidden) stopRobot();
+});
+function trace() {
+  if (!source) return;
+  tracer?.terminate();
+  place.disabled = true;
+  estimate.textContent = '正在描線…';
+  tracer = new Worker('./trace-worker.js');
+  tracer.onerror = () => { estimate.textContent = '無法描線，請重新選圖。'; };
+  tracer.onmessage = ({data}) => {
+    tracer.terminate();
+    paths = data;
+    const {w,h} = source;
+    const factor = Math.min(620/w,340/h);
+    sampleCtx.clearRect(0,0,640,360);
+    sampleCtx.save();
+    sampleCtx.translate((640-w*factor)/2,(360-h*factor)/2);
+    sampleCtx.scale(factor,factor);
+    sampleCtx.strokeStyle = color;
+    sampleCtx.lineWidth = 1.15;
+    sampleCtx.lineCap = sampleCtx.lineJoin = 'round';
+    for (const path of paths) {
+      sampleCtx.beginPath();
+      sampleCtx.moveTo(...path[0]);
+      for(let i=1;i<path.length-1;i++) {
+        const [x,y]=path[i], [u,v]=path[i+1];
+        sampleCtx.quadraticCurveTo(x,y,(x+u)/2,(y+v)/2);
+      }
+      sampleCtx.lineTo(...path.at(-1));
+      sampleCtx.stroke();
+    }
+    sampleCtx.restore();
+    place.disabled = !paths.length;
+    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '找不到輪廓，請調整明暗分界或換圖。';
+  };
+  tracer.postMessage({...source,threshold:Number(byId('cut').value),levels:byId('levels').checked});
+}
+byId('cut').oninput = byId('levels').onchange = trace;
+photo.onchange = async () => {
+  const id = ++selection, file = photo.files[0];
+  tracer?.terminate();
+  source = null;
+  place.disabled = true;
+  sampleCtx.clearRect(0,0,640,360);
+  if (!file || file.size>10*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
+    estimate.textContent = '請選擇 10 MB 以內的 PNG、JPEG 或 WebP。';
+    return;
+  }
+  estimate.textContent = '讀取圖片中…';
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    if (selection !== id) return;
+    const k = 300/Math.max(bitmap.width,bitmap.height);
+    const canvas = document.createElement('canvas');
+    const w = canvas.width = Math.max(1,Math.round(bitmap.width*k));
+    const h = canvas.height = Math.max(1,Math.round(bitmap.height*k));
+    const c = canvas.getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(bitmap,0,0,w,h);
+    source = {w,h,pixels:c.getImageData(0,0,w,h).data};
+    trace();
+  } catch { estimate.textContent = '無法讀取圖片，請換一張圖。'; }
+  finally { bitmap?.close(); }
+};
+place.onclick = () => {
+  bot.close();
+  placing = true;
+  byId('robot').disabled = true;
+  job.hidden = false;
+  progress.textContent = '點選畫布，指定圖案中心';
+};
+function drawRobot(point) {
+  placing = false;
+  const {x,y} = world(point), {w,h} = source;
+  const scale = Number(byId('scale').value)*Math.min(size.width/w,size.height/h)/view.zoom;
+  const width = limit(scale*1.15,.25,128);
+  const lines = paths;
+  let i = 0;
+  function step() {
+    if (!network.robotReady()) {
+      progress.textContent = '等待同步 · '+i+' / '+lines.length;
+      return;
+    }
+    const points = lines[i].map(([u,v]) => [limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
+    const stroke = {id:newId(),color,width,points};
+    renderer.setPreview(stroke.id,stroke);
+    network.commit(stroke);
+    progress.textContent = '繪製中 '+(++i)+' / '+lines.length;
+    if (i === lines.length) stopRobot();
+  }
+  robotTimer = setInterval(step,160);
+  step();
+}
