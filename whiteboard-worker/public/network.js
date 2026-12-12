@@ -20,8 +20,10 @@ function openOutbox() {
   });
 }
 
-export function connectBoard({ identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
+export function connectBoard({ resetBoard, identity, onColor, onLocation, stateChanged, addStrokes, setPreview, setCoverage }) {
   const database = openOutbox();
+  let epoch = 1, synced = false;
+  try { epoch = Number(localStorage.boardEpoch) || 1; } catch {}
   const pending = new Map();
   const remote = new Map();
   let socket, connection = 'connecting', online = null, notice = '';
@@ -54,6 +56,10 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
     read.onsuccess = () => {
       const entries = read.result.sort((a, b) => a.created - b.created);
       for (const entry of entries) {
+        if ((entry.epoch ?? 1) < epoch) {
+          store(outbox => outbox.delete(entry.stroke.id));
+          continue;
+        }
         if (!pending.has(entry.stroke.id)) {
           pending.set(entry.stroke.id, entry);
           setPreview(entry.stroke.id, entry.stroke);
@@ -76,9 +82,9 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
   }
 
   function flush() {
-    if (waitingId || commitTimer || socket?.readyState !== WebSocket.OPEN) return;
+    if (!synced || waitingId || commitTimer || socket?.readyState !== WebSocket.OPEN) return;
     const next = pending.values().next().value;
-    if (!next || !send({ type: 'commit', stroke: next.stroke })) return;
+    if (!next || !send({ type: 'commit', epoch: next.epoch ?? 1, stroke: next.stroke })) return;
     waitingId = next.stroke.id;
     commitTimer = setTimeout(() => socket?.close(4000, 'ack timeout'), 20000);
   }
@@ -149,6 +155,28 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
     let data;
     try { data = JSON.parse(message); } catch { return; }
     switch (data.type) {
+      case 'epoch':
+        if (data.epoch > epoch) {
+          epoch = data.epoch;
+          try { localStorage.boardEpoch = epoch; } catch {}
+          clearTimeout(commitTimer);
+          clearTimeout(pageTimer);
+          commitTimer = waitingId = null;
+          for (const id of remote.keys()) dropRemote(id);
+          resetBoard();
+          for (const [id,entry] of pending) {
+            if ((entry.epoch ?? 1) < epoch) {
+              pending.delete(id);
+              store(outbox => outbox.delete(id));
+            } else setPreview(id,entry.stroke);
+          }
+          notice = '';
+          subscribe(true);
+          status();
+        }
+        synced = true;
+        flush();
+        break;
       case 'color': onColor(data.color); locate(); break;
       case 'location': onLocation(data); break;
       case 'presence':
@@ -215,6 +243,7 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
     }
     socket = ws;
     ws.onopen = () => {
+      if (socket !== ws) return ws.close();
       identify();
       retry = 0;
       connection = 'online';
@@ -222,10 +251,11 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
       subscribe(true);
       flush();
     };
-    ws.onmessage = e => handle(e.data);
+    ws.onmessage = e => { if (ws === socket) handle(e.data); };
     ws.onerror = () => ws.close();
     ws.onclose = () => {
       if (ws !== socket) return;
+      synced = false;
       clearTimeout(commitTimer);
       clearTimeout(pingTimer);
       clearTimeout(pageTimer);
@@ -253,7 +283,11 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
     connection = 'offline';
     online = null;
     status();
-    socket?.close();
+    const stale = socket;
+    if (stale) {
+      stale.close();
+      stale.onclose();
+    }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') revalidate();
@@ -290,11 +324,11 @@ export function connectBoard({ identity, onColor, onLocation, stateChanged, addS
       return false;
     },
     preview(stroke) {
-      if (socket?.bufferedAmount < 65536) send({ type: 'preview', stroke });
+      if (socket?.bufferedAmount < 65536) send({ type: 'preview', epoch, stroke });
     },
     cancel(id) { send({ type: 'cancel', id }); },
     commit(stroke) {
-      const entry = { stroke, created: performance.timeOrigin + performance.now() };
+      const entry = { stroke, epoch, created: performance.timeOrigin + performance.now() };
       pending.set(stroke.id, entry);
       store(outbox => outbox.put(entry));
       notice = '';

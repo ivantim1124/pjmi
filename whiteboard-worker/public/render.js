@@ -20,7 +20,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   let removedBoxes = [];
   let view = { x: 0, y: 0, zoom: 1 };
   let width = 1, height = 1, quality = 'auto', adaptive = 1;
-  let revision = 0, displayed = null;
+  let minRevision = 0, revision = 0, displayed = null;
   let coverage = null, trimAt = CACHE_LIMIT + 128, lastTrim = null;
   let inkArea = null, inkFrame = null;
   let worker = null, ready = false, fallback = null;
@@ -117,6 +117,7 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
   function present(f, version, elapsed, source, region) {
     busy = false;
     if (destroyed) return;
+    if (version < minRevision) { schedule(); return; }
     if (source) {
       const [pw, ph] = framePixels(f);
       if (historyCanvas.width !== pw) historyCanvas.width = pw;
@@ -321,6 +322,11 @@ export function createRenderer(historyCanvas, previewCanvas, onEviction) {
     queuePreview(stroke) { queuedPreview = stroke; schedule(); },
     setPreview,
     clearHistory() {
+      minRevision = revision + 1;
+      queuedPreview = inkArea = displayed = null;
+      previews.clear();
+      display.clearRect(0,0,historyCanvas.width,historyCanvas.height);
+      ink.clearRect(0,0,previewCanvas.width,previewCanvas.height);
       index.clear();
       additions.clear();
       removals.clear();

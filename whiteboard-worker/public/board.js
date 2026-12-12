@@ -73,6 +73,10 @@ function stateChanged(state, count, pending, notice) {
   byId('presence').textContent = count == null ? '—' : String(count);
 }
 const network = connectBoard({
+  resetBoard() {
+    active = null;
+    renderer.clearHistory();
+  },
   identity, onColor:selectColor,
   onLocation(data) {
     if (!data) peers.clear();

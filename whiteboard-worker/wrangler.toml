@@ -9,7 +9,7 @@ routes = [{ pattern = "whiteboard.pjmi.dpdns.org", custom_domain = true }]
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/ws"]
+run_worker_first = ["/ws", "/admin/clear"]
 
 [[durable_objects.bindings]]
 name = "BOARD"

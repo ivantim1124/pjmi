@@ -23,6 +23,12 @@ function consume(buckets, name) {
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/admin/clear') {
+      if (request.method !== 'POST' || !env.CLEAR_KEY ||
+          request.headers.get('Authorization') !== 'Bearer ' + env.CLEAR_KEY)
+        return new Response(null, {status:403});
+      return env.BOARD.get(env.BOARD.idFromName('public')).fetch(request);
+    }
     if (url.pathname !== '/ws') return env.ASSETS.fetch(request);
     if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket required', { status: 426, headers: { Upgrade: 'websocket' } });
@@ -51,6 +57,9 @@ export class Whiteboard extends DurableObject {
     this.history = new History(ctx.storage);
     this.colors = ctx.storage.sql;
     this.colors.exec('CREATE TABLE IF NOT EXISTS colors (token TEXT PRIMARY KEY, color TEXT NOT NULL)');
+    this.colors.exec('CREATE TABLE IF NOT EXISTS board_epoch (id INTEGER PRIMARY KEY, epoch INTEGER NOT NULL)');
+    this.colors.exec('INSERT OR IGNORE INTO board_epoch VALUES (1,1)');
+    this.epoch = this.colors.exec('SELECT epoch FROM board_epoch WHERE id=1').one().epoch;
     this.sessions = new Map();
     this.previews = new Map();
     this.budgets = new Map();
@@ -63,7 +72,22 @@ export class Whiteboard extends DurableObject {
     }
   }
 
-  fetch() {
+  fetch(request) {
+    if (request.method === 'POST') {
+      this.epoch = this.ctx.storage.transactionSync(() => {
+        this.colors.exec('DELETE FROM tiles');
+        this.colors.exec('DELETE FROM strokes');
+        return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
+      });
+      this.previews.clear();
+      for (const [ws,{state}] of this.sessions) {
+        state.preview = state.after = null;
+        state.through = 0;
+        ws.serializeAttachment(state);
+        send(ws,{type:'epoch',epoch:this.epoch});
+      }
+      return Response.json({epoch:this.epoch,connections:this.sessions.size});
+    }
     if (this.sessions.size >= MAX_SOCKETS) {
       return new Response('Board is busy', { status: 503, headers: { 'Retry-After': '5' } });
     }
@@ -72,6 +96,7 @@ export class Whiteboard extends DurableObject {
     const state = sessionState();
     server.serializeAttachment(state);
     this.sessions.set(server, { state, budgets: new Map() });
+    send(server,{type:'epoch',epoch:this.epoch});
     this.presence();
     for (const [peer, session] of this.sessions) {
       if (peer !== server && session.state.location) send(server, session.state.location);
@@ -150,6 +175,11 @@ export class Whiteboard extends DurableObject {
     const id = validId(msg.stroke?.id) ? msg.stroke.id : undefined;
     if (!consume(budgets, msg.type) || (msg.type === 'commit' && !consume(this.budgets, 'allCommits'))) {
       if (msg.type === 'commit') send(ws, { type: 'error', code: 'busy', id });
+      return;
+    }
+    if ((msg.epoch ?? 1) !== this.epoch) {
+      send(ws,{type:'epoch',epoch:this.epoch});
+      if (msg.type === 'commit') send(ws,{type:'error',code:'invalid',id});
       return;
     }
     const parsed = parseStroke(msg.stroke);
