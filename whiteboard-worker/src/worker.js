@@ -212,7 +212,10 @@ export class Whiteboard extends DurableObject {
     }
     if (msg.type==='robot') {
       const ip=state.ip || 'unknown', day=today();
-      if (!state.color || msg.epoch!==this.epoch || !/^#[a-f0-9]{6}$/.test(msg.color) ||
+      const palette=msg.palette ?? [msg.color];
+      if (!state.color || msg.epoch!==this.epoch || !Array.isArray(palette) ||
+          !palette.length || palette.length>12 ||
+          !palette.every(c=>typeof c==='string' && /^#[a-f0-9]{6}$/.test(c)) ||
           !Number.isInteger(msg.count) || msg.count<1 || msg.count>240 || !this.quota(ip)) {
         send(ws,{type:'robot',left:this.quota(ip)});
         return;
@@ -222,7 +225,7 @@ export class Whiteboard extends DurableObject {
         this.colors.exec('DELETE FROM robot_usage WHERE day<?',day);
         this.colors.exec('DELETE FROM robot_jobs WHERE expires<?',Date.now());
         this.colors.exec('INSERT INTO robot_usage VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET used=used+1',ip,day);
-        this.colors.exec('INSERT INTO robot_jobs VALUES (?,?,?,?,?,?)',job,ip,msg.color,msg.count,Date.now()+600000,this.epoch);
+        this.colors.exec('INSERT INTO robot_jobs VALUES (?,?,?,?,?,?)',job,ip,palette.join(','),msg.count,Date.now()+600000,this.epoch);
       });
       this.notifyQuota(ip);
       send(ws,{type:'robot',job,left:this.quota(ip)});
@@ -271,7 +274,7 @@ export class Whiteboard extends DurableObject {
     const parsed = parseStroke(msg.stroke);
     const robot = msg.job != null;
     const allowed = robot && msg.type==='commit' && parsed && !parsed.stroke.kind && validId(msg.job) &&
-      this.colors.exec('SELECT 1 FROM robot_jobs WHERE id=? AND ip=? AND color=? AND epoch=? AND remaining>0 AND expires>?',msg.job,state.ip || 'unknown',parsed.stroke.color,this.epoch,Date.now()).toArray().length;
+      this.colors.exec('SELECT 1 FROM robot_jobs WHERE id=? AND ip=? AND instr(color,?)>0 AND epoch=? AND remaining>0 AND expires>?',msg.job,state.ip || 'unknown',parsed.stroke.color,this.epoch,Date.now()).toArray().length;
     if (!parsed || (robot ? !allowed : !state.color || parsed.stroke.color !== state.color)) {
       send(ws, { type: 'error', code: 'invalid', id });
       return;

@@ -95,11 +95,11 @@
       <h2>繪畫機器人</h2>
       <p>圖片只在本機描線。白板上的所有人都會看到你畫出的線條。</p>
       <input id="photo" type="file" accept="image/png,image/jpeg,image/webp" aria-label="選擇 PNG、JPEG 或 WebP 圖片">
-      <label>自動畫專用顏色 <input id="robot-color" type="color" value="#0d7377"></label>
+      <p>依原圖自動取色，繪製不同區域時會自動換色。</p>
       <p id="quota" role="status"></p>
       <canvas id="sample" width="640" height="360"></canvas>
-      <label>明暗分界 <input type="range" id="cut" min="10" max="245" value="145"></label>
-      <label><input type="checkbox" id="levels" checked> 多層輪廓，適合照片</label>
+      <label>保留淺色 <input type="range" id="cut" min="10" max="245" value="145"></label>
+      <label><input type="checkbox" id="levels" checked> 細緻取色（最多 12 色）</label>
       <label>繪圖大小 <select id="scale"><option value=".3">小</option><option value=".55" selected>中</option><option value=".8">大</option></select></label>
       <p id="estimate" role="status">請選擇 10 MB 以內的 PNG、JPEG 或 WebP。</p>
       <p>每個 IP 每天 10 次，台灣時間午夜重算。選定位置開始繪製扣 1 次，中途停止仍計次。<a href="/admin/" target="_blank" rel="noopener">管理員重置</a></p>

@@ -363,9 +363,9 @@ export function connectBoard({ onMapInk, onQuota, resetBoard, identity, onColor,
       viewTimer = setTimeout(() => { viewTimer = null; subscribe(); }, 100);
     },
     quota() { send({type:'quota'}); },
-    startRobot(color,count) {
+    startRobot(palette,count) {
       return new Promise(resolve=>{
-        if (!synced || robotReply || !send({type:'robot',color,count,epoch})) return resolve({});
+        if (!synced || robotReply || !send({type:'robot',palette,count,epoch})) return resolve({});
         robotReply=resolve;
       });
     },

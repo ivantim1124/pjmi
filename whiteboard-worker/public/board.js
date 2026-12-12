@@ -462,12 +462,8 @@ const bot = byId('bot'), sample = byId('sample'), sampleCtx = sample.getContext(
 const photo = byId('photo'), place = byId('place'), estimate = byId('estimate');
 const job = byId('job'), progress = byId('progress');
 let paths = [], source, tracer, placing = false, robotTimer, selection = 0;
-const robotColor = byId('robot-color');
 let runId=0;
-robotColor.value = color;
-robotColor.onchange = () => { robotColor.dataset.chosen='yes'; trace(); };
 byId('robot').onclick = () => {
-  if (!source && !robotColor.dataset.chosen) robotColor.value=color;
   network.quota();
   bot.showModal();
 };
@@ -500,10 +496,10 @@ function trace() {
     sampleCtx.save();
     sampleCtx.translate((640-w*factor)/2,(360-h*factor)/2);
     sampleCtx.scale(factor,factor);
-    sampleCtx.strokeStyle = robotColor.value;
     sampleCtx.lineWidth = 1.15;
     sampleCtx.lineCap = sampleCtx.lineJoin = 'round';
-    for (const path of paths) {
+    for (const {points:path,color} of paths) {
+      sampleCtx.strokeStyle=color;
       sampleCtx.beginPath();
       sampleCtx.moveTo(...path[0]);
       for(let i=1;i<path.length-1;i++) {
@@ -515,7 +511,7 @@ function trace() {
     }
     sampleCtx.restore();
     place.disabled = !paths.length;
-    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '找不到輪廓，請調整明暗分界或換圖。';
+    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.16)+' 秒。停止後保留已畫的部分。' : '找不到輪廓，請調整背景過濾或換圖。';
   };
   tracer.postMessage({...source,threshold:Number(byId('cut').value),levels:byId('levels').checked});
 }
@@ -559,9 +555,9 @@ async function drawRobot(point) {
   const {x,y} = world(point), {w,h} = source;
   const scale = Number(byId('scale').value)*Math.min(size.width/w,size.height/h)/view.zoom;
   const width = limit(scale*1.15,.25,128);
-  const lines = paths, tint=robotColor.value, run=++runId;
+  const lines = paths, run=++runId;
   progress.textContent='確認今日額度…';
-  const reply=await network.startRobot(tint,lines.length);
+  const reply=await network.startRobot([...new Set(lines.map(line=>line.color))],lines.length);
   if (run!==runId) return;
   if (!reply.job) {
     stopRobot();
@@ -575,8 +571,8 @@ async function drawRobot(point) {
       progress.textContent = '等待同步 · '+i+' / '+lines.length;
       return;
     }
-    const points = lines[i].map(([u,v]) => [limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
-    const stroke = {id:newId(),color:tint,width,points};
+    const points = lines[i].points.map(([u,v]) => [limit(x+(u-w/2)*scale,-LIMIT,LIMIT),limit(y+(v-h/2)*scale,-LIMIT,LIMIT)]);
+    const stroke = {id:newId(),color:lines[i].color,width,points};
     renderer.setPreview(stroke.id,stroke);
     network.commit(stroke,reply.job);
     progress.textContent = '繪製中 '+(++i)+' / '+lines.length;
