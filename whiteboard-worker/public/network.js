@@ -193,6 +193,20 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
 
   let loading, fallbackUntil=0, tileBytes=0, lod=0, subscribedLod=-1;
   const tileCache=new Map();
+  const counts={hits:0,misses:0,joins:0,local:0};
+  let sampleTimer;
+  function flushSample() {
+    clearTimeout(sampleTimer);
+    sampleTimer=null;
+    if(!admitted || !Object.values(counts).some(Boolean)) return;
+    if(send({type:'cacheSample',...counts})) {
+      for(const k in counts) counts[k]=0;
+    }
+  }
+  function noteCache(field) {
+    counts[field]=Math.min(256,counts[field]+1);
+    sampleTimer??=setTimeout(flushSample,1500);
+  }
   function cancelTiles() {
     loading?.abort();
     loading=null;
@@ -207,7 +221,6 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     const {signal}=controller;
     const queue=data.tiles?.slice() ?? data.ids.map(id=>({id}));
     const seen=new Set();
-    const sample={type:"cacheSample",hits:0,misses:0,joins:0};
     async function download() {
       while(queue.length && !signal.aborted) {
         const {id,key,through}=queue.shift();
@@ -236,11 +249,12 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
             if(signal.aborted) return;
           }
         }
-        if(saved && saved.through===through) continue;
+        if(saved && saved.through===through) { noteCache('local'); continue; }
         let after=saved?.through || 0;
         do {
           const path='/tiles/'+id+'/'+after;
           let body=tileCache.get(path);
+          if(body) noteCache('local');
           if(!body) {
             const timeout=setTimeout(()=>controller.abort(),10000);
             try {
@@ -248,7 +262,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
               if(!response.ok) throw new Error('Tile unavailable');
               body=await response.text();
               const field={HIT:'hits',MISS:'misses',JOIN:'joins'}[response.headers.get('X-Board-Cache')];
-              if(field) sample[field]++;
+              if(field) noteCache(field);
             } finally { clearTimeout(timeout); }
           }
           if(signal.aborted || data.request!==request || data.epoch!==epoch) return;
@@ -280,7 +294,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       await Promise.all([download(),download()]);
       if(loading===controller && !signal.aborted) {
         complete=data.request;
-        if(sample.hits+sample.misses+sample.joins) send(sample);
+
       }
     } catch {
       if(loading!==controller || data.request!==request || !admitted) return;
@@ -567,6 +581,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     if (document.visibilityState === 'visible') revalidate();
   });
   window.addEventListener('pagehide', () => {
+    flushSample();
     parked = true;
     clearTimeout(reconnectTimer);
     disconnect(socket);

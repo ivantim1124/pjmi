@@ -70,8 +70,9 @@ function show(data) {
   el('read').textContent=number(used)+' 列，剩餘 '+number(Math.max(0,4500000-used))+' 列';
   el('write').textContent=number(written)+' 列，剩餘 '+number(Math.max(0,90000-written))+' 列';
   el('people').textContent='今日訪客 '+number(visitors)+(visitors>=10000?'+':'')+'　在線 '+online+' / 10　排隊 '+waiting;
-  el('cdn').textContent='CDN 命中率 '+pct(hits,hits+misses+joins)+'　命中 '+number(hits)+' ／ 未命中 '+number(misses)+' ／ 合併 '+number(joins);
-  el('hit').textContent='後端筆跡記憶體命中率 '+pct(stats.bodyHits,stats.bodyHits+stats.packedRows+stats.rawRows);
+  el('local').textContent='裝置快取重用 '+number(data.local??0)+' 次';
+  el('cdn').textContent=hits+misses+joins===0?'CDN 尚未收到網路請求樣本':'CDN 命中率 '+pct(hits,hits+misses+joins)+'　命中 '+number(hits)+' ／ 未命中 '+number(misses)+' ／ 合併 '+number(joins);
+  el('hit').textContent=stats.bodyHits+stats.packedRows+stats.rawRows===0?'後端尚無筆跡讀取樣本':'後端筆跡記憶體命中率 '+pct(stats.bodyHits,stats.bodyHits+stats.packedRows+stats.rawRows);
   el('saved').textContent='快照供應 '+number(stats.packedRows)+' 筆筆跡、'+number(stats.mapHits)+' 筆地圖摘要。';
   el('access').textContent=manual?'手動鎖定中。':'目前未設定手動鎖定。';
   el('toggle').textContent=manual?'解除手動鎖定':'手動鎖定白板';

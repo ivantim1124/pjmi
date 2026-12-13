@@ -23,8 +23,8 @@
 <div class="panel">
 <h2>訪客與快取</h2>
 <p id="people"></p>
-<p id="cdn"></p><p id="hit"></p><p id="saved"></p>
-<small>訪客按入場瀏覽器去重。CDN 採用完成載入的瀏覽器回報樣本，不含本機快取。統計分批保存，休眠時可能遺漏部分樣本。</small>
+<p id="local"></p><p id="cdn"></p><p id="hit"></p><p id="saved"></p>
+<small>訪客按入場瀏覽器去重。裝置快取計入直接重用的區塊或分頁。CDN 僅計瀏覽器回報的網路請求，沒有請求時不計命中率。統計分批保存，休眠時可能遺漏部分樣本。</small>
 </div>
 <div class="panel">
 <h2>每小時用量</h2>

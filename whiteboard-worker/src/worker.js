@@ -131,6 +131,7 @@ export class Whiteboard extends DurableObject {
       this.sessions.set(ws, { state, budgets: new Map() });
       if (state.preview) this.previews.set(state.preview.id, ws);
     }
+    this.activity.reconcile(this.sessions);
   }
 
   allowsJob(id,ip,color,replay=false) {
@@ -172,6 +173,7 @@ export class Whiteboard extends DurableObject {
 
   protect() {
     this.meter.roll();
+    if(this.activity.data.day!==this.meter.day) this.activity.reconcile(this.sessions);
     this.activity.record();
     const level=this.activity.manual?4:this.meter.level;
     if(level>=3) for(const ws of this.waiting.keys()) this.pause(ws);
@@ -321,13 +323,14 @@ export class Whiteboard extends DurableObject {
       if(this.meter.level>=4) { this.pause(ws); this.protect(); return; }
       ws.serializeAttachment(state);
       this.sessions.set(ws,{state,budgets:new Map()});
-      this.activity.visit(state.visitor);
+
       send(ws,{type:'admitted',batch:true,packedPreview:true,remaining:state.until-now});
       send(ws,{type:'quota',left:this.quota(state.ip)});
       send(ws,{type:'epoch',epoch:this.epoch});
       for(const [peer,session] of this.sessions)
         if(peer!==ws && session.state.location) send(ws,session.state.location);
     }
+    this.activity.reconcile(this.sessions);
     if(this.protect()>=4) return;
     this.presence();
     const next=Math.min(...Array.from(this.sessions.values(),s=>s.state.until));
@@ -390,10 +393,7 @@ export class Whiteboard extends DurableObject {
     const { state, budgets } = session;
     if(msg.type==='cacheSample') {
       if(!consume(budgets,'sample')) return;
-      const values=[msg.hits,msg.misses,msg.joins];
-      if(!values.every(n=>Number.isInteger(n) && n>=0 && n<=256)) return;
-      for(const k of ['hits','misses','joins']) this.activity.data[k]+=msg[k];
-      this.activity.dirty=true;
+      this.activity.sample(msg);
       return;
     }
     if(msg.type==='commits') {

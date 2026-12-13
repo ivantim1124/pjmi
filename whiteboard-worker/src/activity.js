@@ -18,6 +18,7 @@ export class Activity {
     const m=this.meter;
     this.data=saved || {day:m.day,start:Date.now(),read:m.used,write:m.written,
       hours:Array(24).fill(null),hits:0,misses:0,joins:0};
+    this.data.local??=0;
     this.visitors=new Set(this.data.names);
     delete this.data.names;
     if(saved) Object.assign(this.history.stats,saved.stats);
@@ -34,8 +35,32 @@ export class Activity {
   }
 
   visit(visitor) {
-    if(this.visitors.size<10000) this.visitors.add(visitor.slice(0,12));
+    const key=visitor.slice(0,12);
+    if(this.visitors.size>=10000 || this.visitors.has(key)) return false;
+    this.visitors.add(key);
     this.dirty=true;
+    return true;
+  }
+
+  // Restore admitted sockets after hibernation and at the UTC day boundary.
+  // Keep the queue out of the visitor total and checkpoint once per group.
+  reconcile(sessions) {
+    if(this.data.day!==this.meter.day) this.reset();
+    let changed=false;
+    for(const {state} of sessions.values()) {
+      if(state.until>Date.now() && this.visit(state.visitor)) changed=true;
+    }
+    if(changed) this.record(true);
+  }
+
+  sample(msg) {
+    const fields=['hits','misses','joins','local'];
+    const values=fields.map(k=>msg[k]??0);
+    if(!values.every(n=>Number.isInteger(n) && n>=0 && n<=256)) return;
+    const first=fields.some((k,i)=>values[i]>0 && !this.data[k]);
+    fields.forEach((k,i)=>this.data[k]+=values[i]);
+    this.dirty=true;
+    if(first) this.record(true);
   }
 
   record(force=false) {
@@ -59,8 +84,8 @@ export class Activity {
   }
 
   report() {
-    const {start,hours,hits,misses,joins}=this.data;
-    return {start,hours,hits,misses,joins,visitors:this.visitors.size,
+    const {start,hours,hits,misses,joins,local}=this.data;
+    return {start,hours,hits,misses,joins,local,visitors:this.visitors.size,
       manual:this.manual,now:Date.now(),stats:this.history.stats};
   }
 }

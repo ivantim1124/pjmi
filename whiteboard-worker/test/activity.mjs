@@ -29,4 +29,21 @@ try {
   assert.equal(a.report().hits,0);
   assert.ok(a.manual);
   a.lock(false);assert.ok(!make().manual);
+  const sessions=new Map([[1,{state:{visitor:'abcdef1234567890',until:clock+10000}}]]);
+  a=make();a.reconcile(sessions);
+  assert.equal(a.report().visitors,1);
+  a=make();a.reconcile(sessions);
+  assert.equal(a.report().visitors,1);
+  a.sample({hits:3,misses:1,joins:0});
+  a.sample({local:4});
+  a=make();
+  assert.equal(a.report().local,4);
+  assert.equal(a.report().hits,3);
+  a.sample({hits:-1});
+  assert.equal(a.report().hits,3);
+  clock+=86400000;meter.day++;
+  sessions.get(1).state.until=clock+1000;
+  a.reconcile(sessions);
+  assert.equal(a.report().visitors,1);
+  assert.equal(a.report().local,0);
 } finally { Date.now=start; }
