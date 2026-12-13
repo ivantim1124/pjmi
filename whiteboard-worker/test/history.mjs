@@ -53,3 +53,19 @@ const replay=h.storeMany(batch,n=>charged+=n);
 assert.equal(charged,8);
 assert.deepEqual(replay.map(r=>r.seq),initial.map(r=>r.seq));
 assert.ok(replay.every(r=>r.duplicate && !r.conflict));
+
+// Snapshots are a derived read path. Cold and resumed pages must preserve
+// IDs, ordering and exact geometry even if the first map page is unaligned.
+assert.ok(db.prepare('SELECT count(*) n FROM stroke_packs').get().n>0);
+assert.ok(db.prepare('SELECT count(*) n FROM map_packs').get().n>0);
+h=new History(storage);
+const resumed=h.overview(13,(seq,s)=>({seq,id:s.id}));
+assert.deepEqual(resumed.marks.map(m=>m.seq),Array.from({length:35},(_,i)=>i+14));
+assert.equal(h.stats.mapHits,35);
+assert.equal(h.read(Array.from({length:24},(_,i)=>i+1))[23].id,'testmark24');
+assert.equal(h.stats.rawRows,0);
+const paused={...storage,written:70000};
+db.exec('DELETE FROM stroke_packs');
+const protectedBoard=new History(paused);
+protectedBoard.read(Array.from({length:24},(_,i)=>i+1));
+assert.equal(db.prepare('SELECT count(*) n FROM stroke_packs').get().n,0);

@@ -47,7 +47,7 @@ export default {
       return suspended ? new Response(null,{status:503}) : serveTile(request,env,ctx);
     if (suspended && url.pathname.startsWith('/admin/'))
       return new Response('Maintenance', {status:503, headers:{'Retry-After':String(Math.ceil(remaining/1000))}});
-    if (url.pathname === '/admin/robot-reset') {
+    if (url.pathname === '/admin/robot-reset' || url.pathname === '/admin/usage') {
       if (request.method !== 'POST' || !env.ROBOT_ADMIN_KEY ||
           request.headers.get('Authorization') !== 'Bearer ' + env.ROBOT_ADMIN_KEY)
         return new Response(null,{status:403});
@@ -195,6 +195,12 @@ export class Whiteboard extends DurableObject {
   async fetch(request) {
     const level=this.protect();
     const path=new URL(request.url).pathname;
+    if(path==='/admin/usage') {
+      const {used,written,day}=this.meter;
+      return Response.json({used,written,level,reset:(day+1)*86400000,
+        stats:this.history.stats,online:this.sessions.size,waiting:this.waiting.size},
+        {headers:{'Cache-Control':'no-store'}});
+    }
     if(path.startsWith('/tiles/')) {
       const [, ,id,after]=path.split('/');
       const visitor=request.headers.get('X-Board-Visitor');
@@ -220,6 +226,8 @@ export class Whiteboard extends DurableObject {
     }
     if (request.method === 'POST' && new URL(request.url).pathname === '/admin/clear') {
       this.epoch = this.meter.transactionSync(() => {
+        this.colors.exec('DELETE FROM stroke_packs');
+        this.colors.exec('DELETE FROM map_packs');
         this.colors.exec('DELETE FROM bounds_blocks');
         this.colors.exec('DELETE FROM map_blocks');
         this.colors.exec('DELETE FROM tiles');

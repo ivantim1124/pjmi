@@ -1,4 +1,5 @@
 const PAGE_SIZE=24;
+const MAP_PACK=384;
 const BLOCK=128;
 export const MAX_EDGE = 1048576;
 export const MAX_COORDINATE = 1e12;
@@ -88,6 +89,8 @@ export class History {
         seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, body TEXT NOT NULL,
         x0 REAL NOT NULL, y0 REAL NOT NULL, x1 REAL NOT NULL, y1 REAL NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS stroke_packs (start INTEGER PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS map_packs (start INTEGER PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS bounds_blocks (start INTEGER PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS map_blocks (start INTEGER PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tiles (
@@ -100,6 +103,9 @@ export class History {
     this.high=null;
     this.blocks=new Map();
     this.tail=[];
+    this.stats={bodyHits:0,packedRows:0,rawRows:0,mapHits:0,packWrites:0};
+    this.absent=new Set();
+    this.noPacks=false;
 
     this.bodies=new Cache(16*1024*1024);
     this.minis=new Cache(8*1024*1024);
@@ -176,9 +182,67 @@ export class History {
     return rows;
   }
 
+  // Snapshots are derived ONLY from rows already fetched. Never prefetch
+  // an entire range to serve one sparse viewport or write per visitor.
+  snapshot(table,start,count,cache) {
+    if(this.noPacks || this.storage.level>=1 || this.storage.written>=70000 ||
+       this.storage.raw?.databaseSize>800*1024*1024) return;
+    const parts=[];
+    let length=0;
+    for(let id=start;id<start+count;id++) {
+      const body=cache.get(id);
+      if(!body || (length+=body.length)>1200000) return;
+      parts.push(body);
+    }
+    try {
+      // JSON.stringify escapes line breaks inside strings, so we can restore
+      // individual bodies without parsing all the geometry in a pack.
+      this.sql.exec('INSERT OR IGNORE INTO '+table+' VALUES(?,?)',start,parts.join('\n'));
+      this.absent.delete(table+start);
+      this.stats.packWrites++;
+    } catch { this.noPacks=true; }
+  }
+
+  restore(table,start,count,cache) {
+    const key=table+start;
+    if(this.absent.has(key)) return false;
+    const row=this.sql.exec('SELECT data FROM '+table+' WHERE start=?',start).toArray()[0];
+    if(row) {
+      const lines=row.data.split('\n');
+      if(lines.length===count) {
+        lines.forEach((body,i)=>cache.put(start+i,body));
+        return true;
+      }
+    }
+    if(this.absent.size>=2048) this.absent.delete(this.absent.values().next().value);
+    this.absent.add(key);
+    return false;
+  }
+
   read(ids) {
-    const missing=ids.filter(id=>!this.bodies.has(id));
-    const found=new Map(ids.map(id=>[id,this.bodies.get(id)]));
+    const found=new Map(),groups=new Map();
+    for(const id of ids) {
+      if(this.bodies.has(id)) {
+        found.set(id,this.bodies.get(id));
+        this.stats.bodyHits++;
+      } else {
+        const start=id-(id-1)%PAGE_SIZE;
+        if(!groups.has(start)) groups.set(start,[]);
+        groups.get(start).push(id);
+      }
+    }
+    const missing=[],build=[];
+    for(const [start,group] of groups) {
+      if((group.length>=6 || this.absent.has('stroke_packs'+start)) && start+PAGE_SIZE-1<=this.latest()) {
+        if(this.restore('stroke_packs',start,PAGE_SIZE,this.bodies)) {
+          for(const id of group) found.set(id,this.bodies.get(id));
+          this.stats.packedRows+=group.length;
+          continue;
+        }
+        build.push(start);
+      }
+      missing.push(...group);
+    }
     if(missing.length) {
       const rows=missing.at(-1)-missing[0]+1===missing.length
         ? this.sql.exec('SELECT seq,body FROM strokes WHERE seq BETWEEN ? AND ?',missing[0],missing.at(-1))
@@ -186,7 +250,9 @@ export class History {
       for(const {seq,body} of rows) {
         found.set(seq,body);
         this.bodies.put(seq,body);
+        this.stats.rawRows++;
       }
+      for(const start of build) this.snapshot('stroke_packs',start,PAGE_SIZE,this.bodies);
     }
     return ids.map(seq=>({...JSON.parse(found.get(seq)),seq}));
   }
@@ -199,19 +265,25 @@ export class History {
       return {marks,more:this.minis.has(after+1),limited:true};
     }
     const high=this.latest();
-    // Sequences are SQLite rowids, appended without individual deletes.
-    const page=Array.from({length:Math.max(0,Math.min(48,high-after))},(_,i)=>after+i+1);
-    const full=page.length===48 && after%48===0;
-    const more=high>after+48;
-    if(full && page.some(id=>!this.minis.has(id))) {
-      const saved=this.sql.exec('SELECT data FROM map_blocks WHERE start=?',after+1).toArray()[0];
+    // Rejoin the aligned page after a partial resume, avoiding a permanent
+    // offset that used to bypass every saved map page after reconnect.
+    const start=after-after%48+1;
+    const end=Math.min(high,start+47);
+    const more=high>end;
+    const page=Array.from({length:Math.max(0,end-after)},(_,i)=>after+i+1);
+    const base=after-after%MAP_PACK+1;
+    const complete=base+MAP_PACK-1<=high;
+    const cold=page.some(id=>!this.minis.has(id));
+    if(cold && complete) this.restore('map_packs',base,MAP_PACK,this.minis);
+    let build=end===start+47 && page.some(id=>!this.minis.has(id));
+    if(build) {
+      const saved=this.sql.exec('SELECT data FROM map_blocks WHERE start=?',start).toArray()[0];
       if(saved) {
-        const marks=JSON.parse(saved.data);
-        for(const mark of marks) this.minis.put(mark.seq,JSON.stringify(mark));
-        return {marks,more};
+        for(const mark of JSON.parse(saved.data)) this.minis.put(mark.seq,JSON.stringify(mark));
+        build=false;
       }
     }
-    const build=full && page.some(id=>!this.minis.has(id));
+    if(!build && cold) this.stats.mapHits+=page.length;
     const marks=new Map(page.map(id=>[id,this.minis.get(id)]));
     for(const stroke of this.read(page.filter(id=>!marks.get(id)))) {
       const body=JSON.stringify(miniature(stroke.seq,stroke));
@@ -219,7 +291,9 @@ export class History {
       this.minis.put(stroke.seq,body);
     }
     const result=page.map(id=>JSON.parse(marks.get(id)));
-    if(build) {
+    if(complete && this.absent.has('map_packs'+base) && end===base+MAP_PACK-1)
+      this.snapshot('map_packs',base,MAP_PACK,this.minis);
+    if(build && !complete && start===after+1 && !(this.storage.written>=70000)) {
       try { this.sql.exec('INSERT OR IGNORE INTO map_blocks VALUES (?,?)',after+1,JSON.stringify(result)); }
       catch { /* Rebuild from strokes on demand. */ }
     }

@@ -291,3 +291,8 @@ button:enabled:active, summary:active { background: var(--brand-soft); color: va
 #rejoin[hidden] { display:none; }
 #clock { font:600 14px var(--mono); color:var(--brand); }
 @media(max-width:390px){.online svg { display:none; } .online {font-size:12px} .identity h1 {font-size:15px} }
+
+.admin progress { width:100%; accent-color:var(--brand); }
+.admin small { display:block; line-height:1.65; }
+.admin hr { border:0; border-top:1px solid var(--line); margin:28px 0; }
+.admin { padding-bottom:32px; }

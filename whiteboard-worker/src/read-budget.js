@@ -18,17 +18,29 @@ export class ReadBudget {
     if(day===this.day) return;
     const cursor=this.raw.exec('SELECT day,reserved FROM read_budget WHERE id=1');
     const row=cursor.toArray()[0];
+    const writes=this.raw.exec('SELECT day,reserved FROM read_budget WHERE id=2');
+    const previous=writes.toArray()[0];
+    this.savedWrites=this.written=previous?.day===day ? previous.reserved : 0;
     this.day=day;
     this.reserved=row?.day===day?row.reserved:0;
-    this.used=this.reserved+cursor.rowsRead;
+    this.used=this.reserved+cursor.rowsRead+writes.rowsRead;
     this.checkpoint();
   }
 
   checkpoint() {
-    if(this.inTransaction || this.used<=this.reserved || this.reserved>=4500000) return;
+    if(this.inTransaction) return;
+    // Avoid turning the meter into one extra write per stroke.
+    if(this.written-this.savedWrites>=128 && this.reserved<4500000) {
+      const cursor=this.raw.exec('INSERT OR REPLACE INTO read_budget VALUES (2,?,?)',this.day,this.written);
+      this.savedWrites=this.written;
+      this.used+=cursor.rowsRead;
+      this.written+=cursor.rowsWritten||0;
+    }
+    if(this.used<=this.reserved || this.reserved>=4500000) return;
     const reserved=Math.ceil((this.used+2)/BLOCK)*BLOCK;
     const cursor=this.raw.exec('INSERT OR REPLACE INTO read_budget VALUES (1,?,?)',this.day,reserved);
     this.used+=cursor.rowsRead;
+    this.written+=cursor.rowsWritten||0;
     this.reserved=reserved;
   }
 
@@ -49,6 +61,7 @@ export class ReadBudget {
     // All application queries return bounded pages. Consume the cursor before
     // sampling rowsRead, which includes scanned rows filtered out by SQLite.
     const rows=cursor.toArray();
+    this.written+=cursor.rowsWritten||0;
     this.used+=cursor.rowsRead;
     this.checkpoint();
     return {
