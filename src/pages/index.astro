@@ -32,16 +32,14 @@ const services = [
 <BaseLayout minimal>
   <div class="page">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="PJMI 主頁">
-        <span class="brand-mark" aria-hidden="true">PJMI</span>
-        <span class="brand-name">鎮高機研</span>
+      <a class="brand" href="/" aria-label="主頁">
+        <span class="brand-mark" aria-hidden="true">⌂</span>
+        <span class="brand-name">工作區</span>
       </a>
-      <a class="topbar-link" href={siteConfig.githubUrl} rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
     </header>
 
     <section class="hero" aria-labelledby="portal-title">
-      <p class="eyebrow">PJMI · 平鎮高中機器人研究社</p>
-      <h1 id="portal-title">鎮高機研工作區</h1>
+      <h1 id="portal-title">校園工作區</h1>
       <p class="lede">把學習、班級行政、文件處理與近期賽事整理在同一個地方。</p>
     </section>
 
@@ -64,7 +62,6 @@ const services = [
                 <span class="card-title">{item.title}</span>
                 <span class="card-desc">{item.desc}</span>
               </span>
-              <span class="card-host">{item.host}</span>
             </a>
           </li>
         ))}
@@ -72,7 +69,7 @@ const services = [
     </section>
 
     <footer class="colophon">
-      <span>© {new Date().getFullYear()} PJMI · 鎮高機研</span>
+      <span>© {new Date().getFullYear()} 校園工作區</span>
       <ViewCounter />
     </footer>
   </div>

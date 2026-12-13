@@ -38,7 +38,7 @@ const TOOLS: ToolMeta[] = [
   { id: 'qrcode', title: 'QR Code 產生器', keywords: 'qr qrcode wifi 條碼 二維碼' },
 ];
 
-const DEFAULT_PAGE_TITLE = 'PJMI 小工具箱 · tools.pjmi.dpdns.org';
+const DEFAULT_PAGE_TITLE = '小工具箱';
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -382,7 +382,7 @@ function initTimer(): void {
     const pct = totalSeconds > 0 ? ((totalSeconds - remainingSeconds) / totalSeconds) * 100 : 0;
     progressEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
     if (running) {
-      document.title = `⏱ ${formatted} · PJMI 小工具箱`;
+      document.title = `⏱ ${formatted} · 小工具箱`;
     } else if (activeTool === 'timer') {
       document.title = DEFAULT_PAGE_TITLE;
     }
@@ -464,7 +464,7 @@ function initTimer(): void {
         stateLabel.textContent = '時間到';
         statusEl.className = 'status-bar is-success';
         statusEl.textContent = '計時結束！';
-        document.title = '🔔 時間到！· PJMI 小工具箱';
+        document.title = '🔔 時間到！· 小工具箱';
         playChime('timer');
         render();
       } else {
@@ -665,7 +665,7 @@ function initPomodoro(): void {
     });
     toggleBtn.textContent = running ? '暫停' : mode === 'focus' ? '開始專注' : '開始休息';
     if (running) {
-      document.title = `🍅 ${clock} · PJMI 小工具箱`;
+      document.title = `🍅 ${clock} · 小工具箱`;
     } else if (activeTool === 'pomodoro') {
       document.title = DEFAULT_PAGE_TITLE;
     }
@@ -945,8 +945,7 @@ function initReceipt(): void {
   dateInput.value = todayIso();
 
   let items: ReceiptItem[] = [
-    { name: '社團活動材料費（感測器模組）', qty: 2, price: 450, note: '含線材' },
-    { name: '3D 列印耗材分攤', qty: 1, price: 300, note: '' },
+    { name: '', qty: 1, price: 0, note: '' },
   ];
 
   const renderPreview = () => {
@@ -1214,7 +1213,7 @@ function initQrGenerator(): void {
     });
     const link = document.createElement('a');
     link.href = dataUrl;
-    link.download = `pjmi-qrcode-${width}px.png`;
+    link.download = `qrcode-${width}px.png`;
     link.click();
   });
 
@@ -1231,7 +1230,7 @@ function initQrGenerator(): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'pjmi-qrcode.svg';
+    link.download = 'qrcode.svg';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });

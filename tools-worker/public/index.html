@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="PJMI 鎮高機研小工具箱：PDF 壓縮、計時器、碼錶、蕃茄鐘、文字計數、存證信函產生器、收據產生器、QR Code 產生器，全部於瀏覽器本機離線運算。" />
+    <meta name="description" content="小工具箱：PDF 壓縮、計時器、碼錶、蕃茄鐘、文字計數、存證信函產生器、收據產生器、QR Code 產生器，全部於瀏覽器本機離線運算。" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#f5f1ea" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,13 +11,13 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/tools.css" />
-    <title>PJMI 小工具箱 · tools.pjmi.dpdns.org</title>
+    <title>小工具箱</title>
   </head>
   <body>
     <header class="nav">
       <div class="nav__inner">
         <a class="nav__brand" href="/">
-          <span class="nav__brand-badge">PJMI</span>
+          <span class="nav__brand-badge">工具</span>
           <span>小工具箱</span>
         </a>
 
@@ -363,20 +363,20 @@
 
               <div class="field">
                 <label class="field__label" for="ll-sender-name">寄件人姓名／單位</label>
-                <input class="input" id="ll-sender-name" type="text" value="林志明" />
+                <input class="input" id="ll-sender-name" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="ll-sender-addr">寄件人詳細地址</label>
-                <input class="input" id="ll-sender-addr" type="text" value="桃園市中壢區環南路範例段 88 號" />
+                <input class="input" id="ll-sender-addr" type="text" />
               </div>
 
               <div class="field">
                 <label class="field__label" for="ll-recipient-name">收件人姓名／單位</label>
-                <input class="input" id="ll-recipient-name" type="text" value="陳雅婷" />
+                <input class="input" id="ll-recipient-name" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="ll-recipient-addr">收件人詳細地址</label>
-                <input class="input" id="ll-recipient-addr" type="text" value="桃園市平鎮區延平路範例段 16 號 3 樓" />
+                <input class="input" id="ll-recipient-addr" type="text" />
               </div>
 
               <div class="field">
@@ -385,7 +385,7 @@
               </div>
               <div class="field">
                 <label class="field__label" for="ll-post-office">交寄郵局名稱（選填）</label>
-                <input class="input" id="ll-post-office" type="text" placeholder="例：中壢郵局" />
+                <input class="input" id="ll-post-office" type="text" placeholder="請填寫郵局名稱" />
               </div>
 
               <div class="field field--full">
@@ -431,7 +431,7 @@
               </div>
               <div class="field">
                 <label class="field__label" for="rc-no">收據編號</label>
-                <input class="input" id="rc-no" type="text" value="RC-20261128-01" />
+                <input class="input" id="rc-no" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="rc-date">開立日期</label>
@@ -447,7 +447,7 @@
 
               <div class="field">
                 <label class="field__label" for="rc-buyer">買受人 / 繳款人</label>
-                <input class="input" id="rc-buyer" type="text" value="鎮高機器人研究社" />
+                <input class="input" id="rc-buyer" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="rc-buyer-tax">買受人統一編號（選填）</label>
@@ -456,19 +456,19 @@
 
               <div class="field">
                 <label class="field__label" for="rc-seller">收款單位名稱</label>
-                <input class="input" id="rc-seller" type="text" value="PJMI 鎮高機研社團工作室" />
+                <input class="input" id="rc-seller" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="rc-seller-tax">收款單位統編 / 負責人</label>
-                <input class="input" id="rc-seller-tax" type="text" value="統編：00000000 · 負責人：蘇琦軒" />
+                <input class="input" id="rc-seller-tax" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="rc-seller-contact">地址 / 聯絡電話</label>
-                <input class="input" id="rc-seller-contact" type="text" value="桃園市平鎮區 · 社團辦公室" />
+                <input class="input" id="rc-seller-contact" type="text" />
               </div>
               <div class="field">
                 <label class="field__label" for="rc-handler">經手人 / 備註</label>
-                <input class="input" id="rc-handler" type="text" value="經手人：吳雨庭" />
+                <input class="input" id="rc-handler" type="text" />
               </div>
             </div>
 
@@ -516,14 +516,14 @@
               <div id="qr-fields-text" class="mt-md">
                 <div class="field">
                   <label class="field__label" for="qr-text">網址或文字內容</label>
-                  <textarea class="textarea" id="qr-text" rows="4">https://pjmi.dpdns.org/</textarea>
+                  <textarea class="textarea" id="qr-text" rows="4">https://example.com/</textarea>
                 </div>
               </div>
 
               <div id="qr-fields-wifi" class="field-grid is-hidden mt-md">
                 <div class="field">
                   <label class="field__label" for="qr-wifi-ssid">Wi-Fi 名稱 (SSID)</label>
-                  <input class="input" id="qr-wifi-ssid" type="text" placeholder="PJMI-Lab" />
+                  <input class="input" id="qr-wifi-ssid" type="text" placeholder="WiFi" />
                 </div>
                 <div class="field">
                   <label class="field__label" for="qr-wifi-pass">密碼</label>
@@ -548,7 +548,7 @@
               <div id="qr-fields-email" class="field-grid is-hidden mt-md">
                 <div class="field">
                   <label class="field__label" for="qr-email-addr">收件人 Email</label>
-                  <input class="input" id="qr-email-addr" type="email" placeholder="example@pjmi.dpdns.org" />
+                  <input class="input" id="qr-email-addr" type="email" placeholder="name@example.com" />
                 </div>
                 <div class="field">
                   <label class="field__label" for="qr-email-subj">信件主旨</label>
@@ -636,8 +636,8 @@
 
     <footer class="foot-line">
       <div class="foot-line__inner">
-        <span>PJMI 鎮高機研小工具箱 · 所有運算皆於瀏覽器本機執行，檔案不離開裝置</span>
-        <a class="foot-line__link" href="https://pjmi.dpdns.org/">PJMI 主頁 <span aria-hidden="true">↗</span></a>
+        <span>小工具箱 · 所有運算皆於瀏覽器本機執行，檔案不離開裝置</span>
+        <a class="foot-line__link" href="https://pjmi.dpdns.org/">主頁 <span aria-hidden="true">↗</span></a>
       </div>
     </footer>
 

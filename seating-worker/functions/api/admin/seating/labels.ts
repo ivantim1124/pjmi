@@ -90,11 +90,11 @@ export const onRequestPost: PageFunction = async ({ env, request }) => {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self'; img-src 'none'">
-    <title>PJMI 座位名條</title>
+    <title>座位名條</title>
     <link rel="stylesheet" href="/seating-labels.css">
   </head>
   <body>
-    <header class="print-toolbar"><div><strong>PJMI／座位名條</strong><span>${assignments.length} 張名條</span></div><button id="print-labels" type="button">列印名條</button></header>
+    <header class="print-toolbar"><div><strong>座位名條</strong><span>${assignments.length} 張名條</span></div><button id="print-labels" type="button">列印名條</button></header>
     <main class="label-grid">${labels}</main>
   </body>
 </html>`;

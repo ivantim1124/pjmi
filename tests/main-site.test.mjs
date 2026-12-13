@@ -15,7 +15,7 @@ const htmlFiles = async (directory) => {
 
 test('404 recovery page has no old navigation, footer or member content', async () => {
   const html = await readFile(new URL('404.html', dist), 'utf8');
-  assert.match(html, /404 \/ PJMI/);
+  assert.match(html, /404/);
   assert.match(html, /找不到這個頁面/);
   assert.match(html, /name="robots" content="noindex"/);
   assert.match(html, /href="\/"[^>]*>回到主頁/);
