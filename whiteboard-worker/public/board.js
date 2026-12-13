@@ -564,7 +564,7 @@ function trace() {
   paths=[];
   sampleCtx.clearRect(0,0,sample.width,sample.height);
   estimate.textContent = mode.value==='outline'?'正在勾勒輪廓…':'正在取色與填色…';
-  const worker=tracer=new Worker('./trace-worker.js?v=outline1');
+  const worker=tracer=new Worker('./trace-worker.js?v=outline2');
   worker.onerror = () => {
     if(worker===tracer) estimate.textContent='無法產生預覽，請重新選圖。';
     worker.terminate();
@@ -635,7 +635,7 @@ async function drawRobot(point) {
   const coord = v => Math.round(limit(v,-LIMIT,LIMIT)*precision)/precision;
   const run=++runId;
   const lines=robotLines(paths,([u,v])=>[coord(x+(u-w/2)*scale),coord(y+(v-h/2)*scale)],
-    width=>limit(width*scale,.25,128));
+    width=>limit(width*scale,mode.value==='outline'?Math.max(.25,1/view.zoom):.25,128));
   progress.textContent='確認今日額度…';
   const reply=await network.startRobot([...new Set(lines.map(line=>line.color))],lines.length);
   if (run!==runId) return;
