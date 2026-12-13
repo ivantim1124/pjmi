@@ -40,12 +40,23 @@ export async function traceBitmap(file) {
   const [width,height]=dimensions(await file.slice(0,2*1024*1024).arrayBuffer(),file.type);
   if(!width || !height) throw new Error('Invalid dimensions');
   if(width*height>64_000_000) throw new RangeError('Pixel limit');
-  if(Math.max(width,height)<=768) return {bitmap:await createImageBitmap(file),resized:false};
-  const resize=width>=height ? {resizeWidth:768} : {resizeHeight:768};
-  try {
-    return {bitmap:await createImageBitmap(file,{...resize,resizeQuality:'high'}),resized:true};
-  } catch(error) {
-    if(!(error instanceof TypeError)) throw error;
-    return {bitmap:await createImageBitmap(file),resized:true};
+  const resized=Math.max(width,height)>768;
+  if(typeof createImageBitmap==='function') {
+    try {
+      const resize=width>=height ? {resizeWidth:768} : {resizeHeight:768};
+      const bitmap=resized ? await createImageBitmap(file,{...resize,resizeQuality:'high'})
+        : await createImageBitmap(file);
+      if(bitmap.width && bitmap.height) return {bitmap,resized};
+      bitmap.close?.();
+    } catch { /* WebKit may reject bitmap resize options for a supported file. */ }
   }
+  // Fall back to the native image decoder. The caller still draws only
+  // into a proportional canvas of at most 768 pixels on the long side.
+  const url=URL.createObjectURL(file);
+  try {
+    const bitmap=new Image();
+    bitmap.src=url;
+    await bitmap.decode();
+    return {bitmap,resized};
+  } finally { URL.revokeObjectURL(url); }
 }

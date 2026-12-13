@@ -1,4 +1,4 @@
-import { traceBitmap } from './image-size.js';
+import { traceBitmap } from './image-size.js?v=20261213-resize2';
 import { drawStroke } from './render-core.js';
 import { createOverview } from './overview.js';
 import { connectBoard } from './network.js';
@@ -554,7 +554,7 @@ function trace() {
   tracer?.terminate();
   place.disabled = true;
   estimate.textContent = '正在取色…';
-  tracer = new Worker('./trace-worker.js');
+  tracer = new Worker('./trace-worker.js?v=20261213-resize2');
   tracer.onerror = () => { estimate.textContent = '無法取色，請重新選圖。'; };
   tracer.onmessage = ({data}) => {
     tracer.terminate();
@@ -602,7 +602,7 @@ photo.onchange = async () => {
       ? '圖片超過 6,400 萬像素，為避免裝置記憶體不足，請換一張較小的圖片。'
       : '無法讀取圖片，請換一張圖。';
   }
-  finally { bitmap?.close(); }
+  finally { bitmap?.close?.(); }
 };
 place.onclick = () => {
   bot.close();
