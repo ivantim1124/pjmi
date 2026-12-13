@@ -1,3 +1,4 @@
+import { robotLines } from './robot-lines.js';
 import { traceBitmap } from './image-size.js?v=20261213-resize2';
 import { drawStroke } from './render-core.js';
 import { createOverview } from './overview.js';
@@ -616,17 +617,11 @@ async function drawRobot(point) {
   const {x,y} = world(point), {w,h} = source;
   const scale = Number(byId('scale').value)*Math.min(size.width/w,size.height/h)/view.zoom;
 
-  // Round to 1/100 CSS pixel at placement scale. Even far from the origin,
-  // each serialized batch stays comfortably below the 24 KiB socket limit.
   const precision = view.zoom > 1 ? 1000 : 100;
   const coord = v => Math.round(limit(v,-LIMIT,LIMIT)*precision)/precision;
-  const lines = [], run=++runId;
-  for (const path of paths) {
-    const points=path.points.map(([u,v])=>[coord(x+(u-w/2)*scale),coord(y+(v-h/2)*scale)]);
-    const chunk=points.length>500 && JSON.stringify(points).length>23000 ? 500 : points.length;
-    for (let j=0;j<points.length;j+=chunk)
-      lines.push({...path,points:points.slice(j,j+chunk),width:limit(path.width*scale,.25,128)});
-  }
+  const run=++runId;
+  const lines=robotLines(paths,([u,v])=>[coord(x+(u-w/2)*scale),coord(y+(v-h/2)*scale)],
+    width=>limit(width*scale,.25,128));
   progress.textContent='確認今日額度…';
   const reply=await network.startRobot([...new Set(lines.map(line=>line.color))],lines.length);
   if (run!==runId) return;

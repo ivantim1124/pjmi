@@ -406,15 +406,16 @@ export class Whiteboard extends DurableObject {
       this.activity.sample(msg);
       return;
     }
+    const commitLimit=validId(msg.job)?72*1024:MAX_MESSAGE;
     if(msg.type==='commits') {
       if(!Array.isArray(msg.strokes) || msg.strokes.length<2 || msg.strokes.length>8 ||
-         msg.strokes.some(stroke=>JSON.stringify(stroke).length>MAX_MESSAGE-128)) {
+         msg.strokes.some(stroke=>JSON.stringify(stroke).length>commitLimit-128)) {
         send(ws,{type:'split'});
         return;
       }
       return this.commitGroup(ws,state,budgets,msg,msg.strokes);
     }
-    if(raw.length>MAX_MESSAGE) { ws.close(1009,'Message too large'); return; }
+    if(raw.length>(msg.type==='commit'?commitLimit:MAX_MESSAGE)) { ws.close(1009,'Message too large'); return; }
     if (msg.type==='overview') {
       if (msg.epoch!==this.epoch || !Number.isSafeInteger(msg.after) || msg.after<0) return;
       if (!consume(budgets,'overview')) {
@@ -431,7 +432,7 @@ export class Whiteboard extends DurableObject {
       return;
     }
     if (msg.type==='robot') {
-      if(this.meter.level>=2) {
+      if(this.meter.level>=2 || this.meter.written>=60000) {
         send(ws,{type:'robot',paused:true});
         return;
       }
