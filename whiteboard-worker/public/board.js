@@ -140,6 +140,10 @@ function onSeat({type,position,remaining,reason,reset}) {
   byId('seat-info').textContent=type==='maintenance'?cause+'台灣時間 '+resume+' 後會自動重連。':type==='waiting'?'目前 10 人已滿。輪到你時會自動進場，從入場開始計時 5 分鐘。':
     type==='duplicate'?'請回到原頁面，或先關閉原頁面再排隊。':
     type==='expired'?'已釋出名額。想繼續畫，可以回到隊尾。':'網路恢復後會自動嘗試入場。';
+  if(type==='maintenance' && reason==='manual') {
+    byId('seat-title').textContent='管理員已鎖定白板';
+    byId('seat-info').textContent='管理員已暫停開放。每隔約 2 分鐘會自動嘗試連線，也可在重新開放後重新整理。';
+  }
   if(!gate.open) gate.showModal();
 }
 const network = connectBoard({

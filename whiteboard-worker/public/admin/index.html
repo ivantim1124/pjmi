@@ -1,19 +1,45 @@
 <!doctype html><html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>白板用量與額度管理｜PJMI</title><link rel="stylesheet" href="/board.css"><script defer src="/admin/reset.js"></script></head>
-<body><main class="admin"><a href="/">回到共享白板</a>
+<body class="dashboard"><main class="admin"><a href="/">回到共享白板</a>
 <h1>白板用量</h1>
 <form id="usage">
 <label>管理員金鑰<input type="password" id="key" required autocomplete="off"></label>
 <button>查詢今日用量</button>
 <p id="message" role="status"></p>
-<section id="report" hidden>
-<h2 id="level"></h2>
-<label id="read"></label><progress id="meter" max="4500000"></progress>
-<p id="write"></p><p id="people"></p><p id="hit"></p><p id="saved"></p>
-</section>
-<small>台灣時間每日早上 8 點重算。只統計本白板，帳戶總用量請以 Cloudflare 為準。估計值含休眠時未用完的預留量。讀取達 450 萬列或寫入達 9 萬列，白板會自動鎖定至下一次重置。快取數據從最近一次啟動起算。</small>
 </form>
+<section id="report" hidden>
+<div class="panel">
+<div class="row"><h2 id="level"></h2><span>額度重置倒數 <b id="clock"></b></span></div>
+<div class="meters">
+<div><div class="row"><b>讀取</b><strong id="readPct"></strong></div>
+<progress aria-label="讀取占鎖定門檻比例" id="meter" max="4500000"></progress><p id="read"></p></div>
+<div><div class="row"><b>寫入</b><strong id="writePct"></strong></div>
+<progress aria-label="寫入占鎖定門檻比例" id="writeMeter" max="90000"></progress><p id="write"></p></div>
+</div>
+<p id="forecast"></p>
+<small>台灣時間每天 08:00 重算。百分比以鎖定門檻計算，讀取 450 萬列或寫入 9 萬列即自動鎖定。估計值含預留量，僅統計白板。帳戶總量請以 Cloudflare 為準。</small>
+</div>
+<div class="panel">
+<h2>訪客與快取</h2>
+<p id="people"></p>
+<p id="cdn"></p><p id="hit"></p><p id="saved"></p>
+<small>訪客按入場瀏覽器去重。CDN 採用完成載入的瀏覽器回報樣本，不含本機快取。統計分批保存，休眠時可能遺漏部分樣本。</small>
+</div>
+<div class="panel">
+<h2>每小時用量</h2>
+<p id="since"></p>
+<div class="row"><span>讀取列數</span><span>寫入列數</span></div>
+<div id="chart"></div>
+<small>左右兩欄分別以當日各自的最高值為滿格。破折號表示沒有樣本，最新一小時尚未結束。</small>
+</div>
+<div class="panel">
+<h2>開放設定</h2>
+<p id="access"></p>
+<button id="toggle" type="button"></button>
+<small>操作前請在頁首重新輸入金鑰。手動鎖定會持續到管理員解除，解除後仍會遵守每日額度限制。</small>
+</div>
+</section>
 <hr>
 <h2>重置今日自動畫額度</h2>
 <p>請先在上方輸入管理員金鑰。重置後，選定的 IP 今天可再使用 10 次。每天台灣時間午夜自動重算。</p>

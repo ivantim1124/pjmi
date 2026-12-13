@@ -296,3 +296,29 @@ button:enabled:active, summary:active { background: var(--brand-soft); color: va
 .admin small { display:block; line-height:1.65; }
 .admin hr { border:0; border-top:1px solid var(--line); margin:28px 0; }
 .admin { padding-bottom:32px; }
+
+.dashboard .admin { width:min(740px,92%); margin:4vh auto; }
+.dashboard #usage { display:grid; align-items:end; grid-template-columns:1fr auto; gap:10px; }
+.dashboard #usage label { margin:0; }
+.dashboard #usage button { width:auto; }
+.dashboard #message { grid-column:1/-1; margin:0; color:var(--secondary); }
+.dashboard .panel { background:white; padding:clamp(14px,3vw,24px); border:1px solid var(--line); border-radius:16px; margin:18px 0; }
+.dashboard .row,.dashboard .meters { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.dashboard .meters { margin-top:20px; gap:22px; }
+.dashboard .meters>div { flex:1 1 225px; }
+.dashboard .panel p { margin:8px 0; }
+.dashboard .panel h2 { margin:0; font-size:20px; }
+.dashboard .panel small { color:var(--secondary); margin-top:12px; }
+.dashboard strong { font-size:22px; color:var(--brand); }
+.dashboard #writePct { color:var(--blue); }
+.dashboard #clock,.dashboard #report { font-variant-numeric:tabular-nums; }
+.dashboard #writeMeter,.dashboard .hour span:last-child progress { accent-color:var(--blue); }
+.dashboard .hour { display:grid; grid-template-columns:44px 1fr 1fr; gap:12px; margin:8px 0; align-items:center; font-size:14px; }
+.dashboard .hour span { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.dashboard .hour progress { flex:1; min-width:20px; height:10px; }
+.dashboard .danger { background:#99392f; }
+.dashboard button:disabled { opacity:.6; }
+@media(max-width:500px) {
+  .dashboard #usage { grid-template-columns:1fr; }
+  .dashboard .hour span { display:grid; gap:2px; }
+}

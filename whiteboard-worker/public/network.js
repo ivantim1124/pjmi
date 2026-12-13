@@ -207,6 +207,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     const {signal}=controller;
     const queue=data.tiles?.slice() ?? data.ids.map(id=>({id}));
     const seen=new Set();
+    const sample={type:"cacheSample",hits:0,misses:0,joins:0};
     async function download() {
       while(queue.length && !signal.aborted) {
         const {id,key,through}=queue.shift();
@@ -246,6 +247,8 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
               const response=await fetch(path,{signal,headers:{'X-Board-Visitor':visitor,'X-Board-Delta':saved?'1':'0'}});
               if(!response.ok) throw new Error('Tile unavailable');
               body=await response.text();
+              const field={HIT:'hits',MISS:'misses',JOIN:'joins'}[response.headers.get('X-Board-Cache')];
+              if(field) sample[field]++;
             } finally { clearTimeout(timeout); }
           }
           if(signal.aborted || data.request!==request || data.epoch!==epoch) return;
@@ -275,7 +278,10 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     }
     try {
       await Promise.all([download(),download()]);
-      if(loading===controller && !signal.aborted) complete=data.request;
+      if(loading===controller && !signal.aborted) {
+        complete=data.request;
+        if(sample.hits+sample.misses+sample.joins) send(sample);
+      }
     } catch {
       if(loading!==controller || data.request!==request || !admitted) return;
       fallbackUntil=Date.now()+60000;

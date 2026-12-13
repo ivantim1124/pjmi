@@ -20,31 +20,92 @@ el('reset').onsubmit=async event=>{
   } catch { result.textContent='未能確認重置結果，請檢查連線。'; }
   finally { button.disabled=false; el('key').value=''; }
 };
-el('usage').onsubmit=async event=>{
-  event.preventDefault();
-  const button=event.currentTarget.querySelector('button');
-  const number=n=>n.toLocaleString('zh-TW');
-  el('report').hidden=true;
-  el('message').textContent='查詢中…';
-  button.disabled=true;
-  try {
-    const res=await fetch('/admin/usage',{method:'POST',cache:'no-store',
-      headers:{Authorization:'Bearer '+el('key').value.trim()}});
-    if(!res.ok) {
-      el('message').textContent=res.status===403?'管理員金鑰錯誤。':'暫時無法查詢。';
-      return;
+const number=n=>n.toLocaleString('zh-TW');
+const pct=(n,total)=>total?(100*n/total).toFixed(2)+'%':'尚無樣本';
+const local=t=>new Date(t).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+const hour=3600000;
+let timer,manual=false;
+function trend(data) {
+  const {hours,start,now,reset,used,written}=data;
+  const current=Math.floor(now/hour)%24;
+  const rows=hours.slice(0,current+1);
+  const peaks=[0,1].map(i=>Math.max(1,...rows.map(row=>row?.[i]||0)));
+  const chart=el('chart');
+  chart.replaceChildren();
+  for(let i=current;i>=0;i--) {
+    const line=document.createElement('div');
+    line.className='hour';
+    const label=document.createElement('b');
+    label.textContent=String((i+8)%24).padStart(2,'0')+' 時';
+    line.append(label);
+    for(let k=0;k<2;k++) {
+      const cell=document.createElement('span');
+      const bar=document.createElement('progress');
+      bar.max=peaks[k];
+      bar.value=rows[i]?.[k]||0;
+      bar.setAttribute('aria-label',label.textContent+(k?'寫入':'讀取'));
+      cell.append(bar,rows[i]?number(rows[i][k]):'—');
+      line.append(cell);
     }
-    const {used,written,level,reason,stats,online,waiting}=await res.json();
-    const count=stats.bodyHits+stats.packedRows+stats.rawRows;
-    el('level').textContent=['正常運作','全局地圖節流','暫停新自動畫','暫停入場',reason==='writes'?'已鎖定（寫入）':'已鎖定（讀取）'][level];
-    el('read').textContent='讀取估計 '+number(used)+' 列，距離白板停讀門檻還有 '+number(Math.max(0,4500000-used))+' 列';
-    el('meter').value=used;
-    el('write').textContent='寫入估計 '+number(written)+' 列，距離白板停寫門檻還有 '+number(Math.max(0,90000-written))+' 列';
-    el('people').textContent='在線 '+online+' / 10 人，排隊 '+waiting+' 人';
-    el('hit').textContent='後端筆跡記憶體命中率 '+(count?(100*stats.bodyHits/count).toFixed(1)+'%':'尚無樣本');
-    el('saved').textContent='快照供應 '+number(stats.packedRows)+' 筆筆跡、'+number(stats.mapHits)+' 筆地圖摘要。';
-    el('report').hidden=false;
-    el('message').textContent='更新於 '+new Date().toLocaleTimeString('zh-TW');
-  } catch { el('message').textContent='查詢失敗，請稍後重試。'; }
-  finally { button.disabled=false; el('key').value=''; }
-};
+    chart.append(line);
+  }
+  el('since').textContent='本期從 '+local(start)+' 起統計（台灣時間）';
+  const elapsed=now-start;
+  const totals=rows.reduce((acc,row)=>acc.map((v,k)=>v+(row?.[k]||0)),[0,0]);
+  const delays=totals.map((n,k)=>n?elapsed*([4500000-used,90000-written][k]/n):Infinity);
+  const wait=Math.min(...delays);
+  el('forecast').textContent=data.reason?'已達自動鎖定門檻。':manual?'手動鎖定中，暫停預測。':
+    elapsed<15*60000?'累積 15 分鐘後開始預測。':
+    now+wait>=reset?'依本期平均速度，預計重置前不會達到鎖定門檻。':
+    '依本期平均速度，預計 '+local(now+wait)+'（台灣時間）達到'+(delays[0]<=delays[1]?'讀取':'寫入')+'鎖定門檻。';
+}
+function show(data) {
+  const {used,written,level,reason,stats,online,waiting,visitors,hits,misses,joins}=data;
+  manual=data.manual;
+  el('level').textContent=reason?(reason==='writes'?'寫入已達上限':'讀取已達上限'):manual?'管理員已鎖定':['正常運作','全局地圖節流','暫停新自動畫','暫停入場'][level];
+  el('meter').value=used;
+  el('writeMeter').value=written;
+  el('readPct').textContent=pct(used,4500000);
+  el('writePct').textContent=pct(written,90000);
+  el('read').textContent=number(used)+' 列，剩餘 '+number(Math.max(0,4500000-used))+' 列';
+  el('write').textContent=number(written)+' 列，剩餘 '+number(Math.max(0,90000-written))+' 列';
+  el('people').textContent='今日訪客 '+number(visitors)+(visitors>=10000?'+':'')+'　在線 '+online+' / 10　排隊 '+waiting;
+  el('cdn').textContent='CDN 命中率 '+pct(hits,hits+misses+joins)+'　命中 '+number(hits)+' ／ 未命中 '+number(misses)+' ／ 合併 '+number(joins);
+  el('hit').textContent='後端筆跡記憶體命中率 '+pct(stats.bodyHits,stats.bodyHits+stats.packedRows+stats.rawRows);
+  el('saved').textContent='快照供應 '+number(stats.packedRows)+' 筆筆跡、'+number(stats.mapHits)+' 筆地圖摘要。';
+  el('access').textContent=manual?'手動鎖定中。':'目前未設定手動鎖定。';
+  el('toggle').textContent=manual?'解除手動鎖定':'手動鎖定白板';
+  el('toggle').classList.toggle('danger',!manual);
+  trend(data);
+  clearInterval(timer);
+  const until=Date.now()+data.reset-data.now;
+  function tick(){
+    const sec=Math.max(0,Math.ceil((until-Date.now())/1000));
+    el('clock').textContent=sec?[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':'):'已換日，請重新查詢';
+    if(!sec) clearInterval(timer);
+  }
+  timer=setInterval(tick,1000);
+  tick();
+  el('report').hidden=false;
+  el('message').textContent='更新於 '+local(data.now)+'（台灣時間）';
+}
+async function query(change=false) {
+  const key=el('key');
+  if(!key.reportValidity()) { key.focus(); return; }
+  if(change && !confirm(manual?'解除手動鎖定？每日額度保護仍有效。':'確定鎖定白板？所有在線和排隊使用者都會被中斷。')) return;
+  const submit=el('usage').querySelector('button');
+  submit.disabled=el('toggle').disabled=true;
+  el('message').textContent='處理中…';
+  try {
+    const res=await fetch(change?'/admin/lock':'/admin/usage',{method:'POST',cache:'no-store',
+      headers:{Authorization:'Bearer '+key.value.trim(),'Content-Type':'application/json'},
+      body:change?JSON.stringify({locked:!manual}):undefined});
+    if(!res.ok) throw Error(res.status===403?'管理員金鑰錯誤。':'請重新查詢狀態。');
+    show(await res.json());
+  } catch(e) {
+    el('report').hidden=true;
+    el('message').textContent=e.message==='管理員金鑰錯誤。'?e.message:'未能確認狀態，請重新查詢。';
+  } finally { key.value='';submit.disabled=el('toggle').disabled=false; }
+}
+el('usage').onsubmit=e=>{e.preventDefault();query();};
+el('toggle').onclick=()=>query(true);

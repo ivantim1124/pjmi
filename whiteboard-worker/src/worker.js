@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { packInk, unpackInk } from '../public/ink-codec.js';
 import { Tiles, serveTile } from './tiles.js';
 import { ReadBudget } from './read-budget.js';
@@ -8,7 +9,7 @@ const MAX_SOCKETS = 110;
 const SEATS = 10, TURN = 300000;
 const MAX_MESSAGE = 24 * 1024;
 const LIMITS = {
-  tile: [16,32], overview: [8, 12], location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
+  sample:[1,3], tile: [16,32], overview: [8, 12], location: [5, 8], message: [80, 120], preview: [24, 32], commit: [10, 32],
   view: [6, 12], more: [20, 40], allCommits: [80, 120],
 };
 
@@ -40,7 +41,7 @@ export default {
   fetch(request, env, ctx) {
     const url = new URL(request.url);
     if(url.pathname.startsWith('/tiles/')) return serveTile(request,env,ctx);
-    if (url.pathname === '/admin/robot-reset' || url.pathname === '/admin/usage') {
+    if (url.pathname === '/admin/robot-reset' || url.pathname === '/admin/usage' || url.pathname === '/admin/lock') {
       if (request.method !== 'POST' || !env.ROBOT_ADMIN_KEY ||
           request.headers.get('Authorization') !== 'Bearer ' + env.ROBOT_ADMIN_KEY)
         return new Response(null,{status:403});
@@ -113,6 +114,7 @@ export class Whiteboard extends DurableObject {
     this.colors.exec('CREATE INDEX IF NOT EXISTS usage_day ON robot_usage(day)');
     this.colors.exec('CREATE INDEX IF NOT EXISTS jobs_expiry ON robot_jobs(expires)');
     this.colors.exec('CREATE TABLE IF NOT EXISTS turns (visitor TEXT PRIMARY KEY, until_ms INTEGER)');
+    this.activity=new Activity(this.meter,this.history);
     this.jobs=new Map();
     this.usage=new Map();
     this.nextCleanup=0;
@@ -161,15 +163,17 @@ export class Whiteboard extends DurableObject {
   }
 
   pause(ws) {
-    send(ws,{type:'maintenance',reason:this.meter.reason || 'entry',reset:(this.meter.day+1)*86400000,
-      remaining:86400000-Date.now()%86400000});
+    send(ws,{type:'maintenance',reason:this.meter.reason || (this.activity.manual?'manual':'entry'),reset:(this.meter.day+1)*86400000,
+      remaining:this.activity.manual && !this.meter.reason?120000:86400000-Date.now()%86400000});
     this.waiting.delete(ws);
     this.sessions.delete(ws);
     try { ws.close(4013,'Daily budget'); } catch {}
   }
 
   protect() {
-    const level=this.meter.level;
+    this.meter.roll();
+    this.activity.record();
+    const level=this.activity.manual?4:this.meter.level;
     if(level>=3) for(const ws of this.waiting.keys()) this.pause(ws);
     if(level>=4) {
       for(const ws of this.sessions.keys()) this.pause(ws);
@@ -184,12 +188,18 @@ export class Whiteboard extends DurableObject {
   }
 
   async respond(request) {
-    const level=this.protect();
     const path=new URL(request.url).pathname;
-    if(path==='/admin/usage') {
+    if(path==='/admin/lock') {
+      const body=await request.json().catch(()=>null);
+      if(typeof body?.locked!=='boolean') return new Response(null,{status:400});
+      this.activity.lock(body.locked);
+      this.activity.record(true);
+    }
+    const level=this.protect();
+    if(path==='/admin/usage' || path==='/admin/lock') {
       const {used,written,day}=this.meter;
       return Response.json({used,written,level,reason:this.meter.reason,reset:(day+1)*86400000,
-        stats:this.history.stats,online:this.sessions.size,waiting:this.waiting.size},
+        ...this.activity.report(),online:this.sessions.size,waiting:this.waiting.size},
         {headers:{'Cache-Control':'no-store'}});
     }
     if(level>=4 && path!=='/ws') return new Response('Daily budget',{status:503,
@@ -227,7 +237,9 @@ export class Whiteboard extends DurableObject {
         return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
       });
       this.tiles=new Tiles();
+      const stats=this.history.stats;
       this.history.reset();
+      this.history.stats=stats;
       this.previews.clear();
       for (const [ws,{state}] of this.sessions) {
         state.preview = state.after = null;
@@ -309,6 +321,7 @@ export class Whiteboard extends DurableObject {
       if(this.meter.level>=4) { this.pause(ws); this.protect(); return; }
       ws.serializeAttachment(state);
       this.sessions.set(ws,{state,budgets:new Map()});
+      this.activity.visit(state.visitor);
       send(ws,{type:'admitted',batch:true,packedPreview:true,remaining:state.until-now});
       send(ws,{type:'quota',left:this.quota(state.ip)});
       send(ws,{type:'epoch',epoch:this.epoch});
@@ -375,6 +388,14 @@ export class Whiteboard extends DurableObject {
       return;
     }
     const { state, budgets } = session;
+    if(msg.type==='cacheSample') {
+      if(!consume(budgets,'sample')) return;
+      const values=[msg.hits,msg.misses,msg.joins];
+      if(!values.every(n=>Number.isInteger(n) && n>=0 && n<=256)) return;
+      for(const k of ['hits','misses','joins']) this.activity.data[k]+=msg[k];
+      this.activity.dirty=true;
+      return;
+    }
     if(msg.type==='commits') {
       if(!Array.isArray(msg.strokes) || msg.strokes.length<2 || msg.strokes.length>8 ||
          msg.strokes.some(stroke=>JSON.stringify(stroke).length>MAX_MESSAGE-128)) {
@@ -601,6 +622,7 @@ export class Whiteboard extends DurableObject {
     const state = session?.state ?? ws.deserializeAttachment();
     if (state) this.clearPreview(ws, state);
     this.sessions.delete(ws);
+    if(!this.sessions.size) this.activity.record(true);
     if (state?.location) for (const peer of this.sessions.keys()) send(peer, {type:'location',id:state.location.id});
     if (refill) return this.balance();
   }
