@@ -80,36 +80,6 @@ img, svg { display: block; }
 }
 
 /* ---------- 主站：Apple 式版面（頂部選單、大字首屏、卡片目錄） ---------- */
-:root {
-  --spring: cubic-bezier(0.32, 0.72, 0, 1);   /* 臨界阻尼感：快速起步、無回彈地停下 */
-  --rise: cubic-bezier(0.22, 1, 0.36, 1);
-  --nav-h: 56px;
-  --nav-bg: rgb(244 246 245 / 0.78);
-  --mega-bg: rgb(244 246 245 / 0.94);
-  --hover-fill: rgb(15 31 36 / 0.06);
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1417;
-    --surface: #111d21;
-    --surface-2: #16252a;
-    --ink: #eef4f2;
-    --ink-2: #b9c7ca;
-    --muted: #8ea1a5;
-    --line: #1f3237;
-    --line-strong: #2f444b;
-    --brand: #3dbcc1;
-    --brand-hover: #62cfd3;
-    --brand-soft: #12302f;
-    --brand-ink: #04191a;
-    --focus: #62cfd3;
-    --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 14px 30px -14px rgb(0 0 0 / 0.6);
-    --nav-bg: rgb(11 20 23 / 0.78);
-    --mega-bg: rgb(11 20 23 / 0.94);
-    --hover-fill: rgb(238 244 242 / 0.08);
-  }
-}
 [hidden] { display: none !important; }
 html { scroll-padding-top: calc(var(--nav-h) + 16px); }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
@@ -260,7 +230,7 @@ html { scroll-padding-top: calc(var(--nav-h) + 16px); }
   transition: border-color 200ms var(--spring), box-shadow 200ms var(--spring);
 }
 .search-input::placeholder { color: var(--muted); }
-.search-input:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px rgb(13 115 119 / 0.16); }
+.search-input:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent); }
 .search-input::-webkit-search-cancel-button { display: none; }
 .search-kbd { position: absolute; right: var(--s4); display: inline-grid; place-items: center; min-width: 28px; height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--muted); font-family: var(--font-mono); font-size: 13px; pointer-events: none; }
 .search-clear { position: absolute; right: var(--s2); min-width: 44px; min-height: 44px; padding-inline: var(--s3); border: 0; border-radius: 10px; background: transparent; color: var(--brand); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
@@ -427,7 +397,7 @@ html[data-reveal] .reveal.is-in { opacity: 1; transform: none; }
     grid-template-rows: 0fr;
     position: absolute;
     inset: 100% 0 auto 0;
-    background: var(--mega-bg);
+    background: var(--panel-bg);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
     backdrop-filter: saturate(180%) blur(24px);
     border-bottom: 1px solid transparent;

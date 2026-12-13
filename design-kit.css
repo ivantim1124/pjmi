@@ -1,0 +1,50 @@
+/* PJMI design kit v3 — 各子站共用的元件寫法（複製需要的部分；先載入 tokens.css）。
+   原則：Apple 式留白與大字、臨界阻尼動態、按下立即回饋、淺深色跟隨系統。 */
+
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; }
+h1 { letter-spacing: -0.03em; } /* 大字收緊，小字不動 */
+
+/* 頂部選單：sticky、半透明材質、捲動後才出現底線 */
+.pj-nav { position: sticky; top: 0; z-index: 20; background: var(--nav-bg); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid transparent; transition: border-color 240ms var(--spring); }
+.pj-nav[data-scrolled] { border-bottom-color: var(--line); }
+.pj-nav-inner { display: flex; align-items: center; gap: var(--s4); width: min(100%, 1120px); height: var(--nav-h); margin-inline: auto; padding-inline: clamp(16px, 4vw, 32px); }
+.pj-brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; color: var(--ink); }
+.pj-nav-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--s3); border-radius: var(--radius-pill); color: var(--ink-2); font-size: 14px; font-weight: 500; text-decoration: none; transition: color 200ms var(--spring), background-color 200ms var(--spring); }
+.pj-nav-link[aria-current="page"], .pj-nav-link[aria-current="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+@media (hover: hover) and (pointer: fine) { .pj-nav-link:hover { color: var(--ink); background: var(--hover-fill); } }
+@media screen and (prefers-reduced-transparency: reduce) { .pj-nav { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* 按鈕：最小 44px、按下立即縮放 */
+.pj-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding-inline: var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; transition: transform 120ms var(--ease), background-color 200ms var(--spring), border-color 200ms var(--spring); }
+.pj-btn:active { transform: scale(0.97); }
+.pj-btn--primary { border-color: var(--brand); background: var(--brand); color: var(--brand-ink); }
+.pj-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) { .pj-btn:hover:not(:disabled) { border-color: var(--brand); } .pj-btn--primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); } }
+
+/* 輸入框 */
+.pj-input { width: 100%; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); background: var(--surface); color: var(--ink); font: inherit; transition: border-color 200ms var(--spring), box-shadow 200ms var(--spring); }
+.pj-input:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent); }
+
+/* 卡片：大圓角、細邊框；hover 才抬起 */
+.pj-card { padding: var(--s6); border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 1px var(--line); transition: transform 360ms var(--spring), box-shadow 360ms var(--spring); }
+@media (hover: hover) and (pointer: fine) { a.pj-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-lift); } }
+a.pj-card:active { transform: scale(0.985); }
+
+/* 進場：頁面載入時元素依序浮現（純 CSS）；用 --i 控制延遲 */
+@keyframes pj-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.pj-rise { animation: pj-rise 700ms var(--rise) both; animation-delay: calc(var(--i, 0) * 70ms); }
+
+/* 狀態色一律使用語意 token，不寫死色碼 */
+.pj-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; }
+.pj-badge--ok { background: var(--ok-soft); color: var(--ok); }
+.pj-badge--warn { background: var(--warn-soft); color: var(--warn); }
+.pj-badge--danger { background: var(--danger-soft); color: var(--danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  .pj-btn:active, a.pj-card:active { transform: none; }
+}
+@media (prefers-contrast: more) { .pj-card { box-shadow: 0 0 0 2px var(--ink-2); } }
