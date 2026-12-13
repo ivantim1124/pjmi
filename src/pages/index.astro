@@ -1,76 +1,89 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ViewCounter from '../components/ViewCounter.astro';
-import { siteConfig } from '../data/site';
+import { iconPaths, quickAccess, serviceGroups } from '../data/services';
 
-const icons = {
-  science: 'M3 18h4l4-12h10M13 11l6 8m0-8-6 8',
-  poll: 'M4 20h16M6 16V9m6 7V4m6 12v-5',
-  lab: 'M9 3h6M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
-  pen: 'm4 20 4.5-1.1L20 7.4a2 2 0 0 0 0-2.8l-.6-.6a2 2 0 0 0-2.8 0L5.1 15.5 4 20Zm10.7-14.1 3.4 3.4',
-  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
-  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13',
-  chart: 'M3 3v18h18M8 17v-5M13 17V8M18 17v-3',
-  seats: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
-  toolbox: 'M3 8h18v12H3zM9 8V5h6v3M3 13h18',
-  link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
-};
-
-const services = [
-  { title: '比賽專區', desc: '近期科技競賽、科展與活動時程，支援狀態篩選。', href: siteConfig.competitionBoardUrl, host: 'competitions.pjmi.dpdns.org', icon: icons.trophy },
-  { title: '單字練習', desc: '依段考、課本與雜誌範圍出題，支援拼字、選擇與發音預習。', href: siteConfig.vocabularyPracticeUrl, host: 'englishword.pjmi.dpdns.org', icon: icons.book },
-  { title: '成績計算室', desc: '段考學分加權平均試算，與第三次段考及格目標分數推算。', href: siteConfig.schoolUrl, host: 'school.pjmi.dpdns.org', icon: icons.chart },
-  { title: '座位安排', desc: '班級名單匯入、隨機排位、指定空位與 A4 座位表及名條列印。', href: siteConfig.seatingPlannerUrl, host: 'seating.pjmi.dpdns.org', icon: icons.seats },
-  { title: '小工具箱', desc: 'PDF 壓縮、計時碼錶、蕃茄鐘、字數統計、存證信函、收據與 QR Code。', href: siteConfig.toolsUrl, host: 'tools.pjmi.dpdns.org', icon: icons.toolbox },
-  { title: '連結與訊息', desc: '常用連結、影片與文字備忘整理空間。', href: siteConfig.fileVaultUrl, host: 'file.pjmi.dpdns.org', icon: icons.link },
-  { title: '共享白板', desc: '在同一張無限畫布上即時繪圖，可查看目前在線人數。', href: siteConfig.whiteboardUrl, host: 'whiteboard.pjmi.dpdns.org', icon: icons.pen },
-  { title: '數理公式', desc: '搜尋 60 個公式、反求未知數，探索函數圖形與單擺運動。', href: siteConfig.workspaceUrl + '/science', host: 'workspace.pjmi.dpdns.org/science', icon: icons.science },
-  { title: '即時投票與問卷', desc: '用房號或 QR Code 加入投票，投影即時統計並匯出 Excel。', href: siteConfig.workspaceUrl + '/poll', host: 'workspace.pjmi.dpdns.org/poll', icon: icons.poll },
-  { title: '數位實驗記錄簿', desc: '管理研究專案、保存實驗版本與附件，比較模型指標。', href: siteConfig.workspaceUrl + '/lab', host: 'workspace.pjmi.dpdns.org/lab', icon: icons.lab },
-];
+const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
 ---
 <BaseLayout minimal>
   <div class="page">
     <header class="topbar">
       <a class="brand" href="/" aria-label="主頁">
-        <span class="brand-mark" aria-hidden="true">⌂</span>
-        <span class="brand-name">工作區</span>
+        <span class="brand-mark" aria-hidden="true">PJMI</span>
+        <span class="brand-name">校園工作區</span>
       </a>
+      <span class="topbar-meta">{total} 個站台</span>
     </header>
 
     <section class="hero" aria-labelledby="portal-title">
-      <h1 id="portal-title">校園工作區</h1>
-      <p class="lede">把學習、班級行政、文件處理與近期賽事整理在同一個地方。</p>
+      <p class="eyebrow">PJMI / WORKSPACE</p>
+      <h1 id="portal-title">學習、班級、文件與賽事，<br class="br-wide" />一個入口全部到。</h1>
+      <p class="lede">按分類找站台，或直接搜尋名稱與用途。</p>
+
+      <form class="search" role="search" data-search-form>
+        <label class="search-label" for="portal-search">搜尋站台</label>
+        <div class="search-field">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input id="portal-search" class="search-input" type="search" placeholder="搜尋：成績、座位、pdf" autocomplete="off" enterkeyhint="go" data-search-input />
+          <button class="search-clear" type="button" data-search-clear hidden aria-label="清除搜尋">清除</button>
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        </div>
+        <p class="search-status" role="status" aria-live="polite" data-search-status>共 {total} 個站台</p>
+      </form>
+
+      <nav class="quick" aria-label="常用站台">
+        <span class="quick-label">常用</span>
+        <ul class="quick-list">
+          {quickAccess.map((item) => (
+            <li>
+              <a class="quick-link" href={item.href}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={iconPaths[item.icon]} /></svg>
+                <span>{item.title}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </section>
 
-    <section aria-labelledby="services-title">
-      <div class="section-head">
-        <h2 id="services-title" class="section-title">站台</h2>
-        <p class="section-note">共 {services.length} 個入口</p>
-      </div>
-      <ul class="grid">
-        {services.map((item) => (
-          <li>
-            <a class="card" href={item.href}>
-              <span class="card-top">
-                <span class="card-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={item.icon} /></svg>
-                </span>
-                <span class="card-arrow" aria-hidden="true">↗</span>
-              </span>
-              <span>
-                <span class="card-title">{item.title}</span>
-                <span class="card-desc">{item.desc}</span>
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div class="directory">
+      {serviceGroups.map((group, index) => (
+        <section class="group" data-group aria-labelledby={`group-${group.id}`}>
+          <header class="group-head">
+            <span class="group-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            <h2 id={`group-${group.id}`} class="group-title">{group.title}</h2>
+            <p class="group-note">{group.note}</p>
+          </header>
+          <ul class="rows">
+            {group.items.map((item) => (
+              <li data-service data-search={`${item.title} ${item.desc} ${item.host} ${item.keywords} ${group.title}`}>
+                <a class="row" href={item.href}>
+                  <span class="row-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[item.icon]} /></svg>
+                  </span>
+                  <span class="row-body">
+                    <span class="row-title">{item.title}</span>
+                    <span class="row-desc">{item.desc}</span>
+                    <span class="row-host">{item.host}</span>
+                  </span>
+                  <span class="row-arrow" aria-hidden="true">↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p class="empty" data-search-empty hidden>沒有符合的站台，換個關鍵字試試（例：成績、工具、比賽）。</p>
+    </div>
 
     <footer class="colophon">
       <span>© {new Date().getFullYear()} 校園工作區</span>
       <ViewCounter />
     </footer>
   </div>
+
+  <script>
+    import { initPortalSearch } from '../scripts/portal-search';
+    initPortalSearch();
+  </script>
 </BaseLayout>
