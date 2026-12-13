@@ -38,6 +38,11 @@ function address(value) {
 }
 
 export default {
+  async scheduled(event,env) {
+    const room=env.BOARD.get(env.BOARD.idFromName('public'));
+    const response=await room.fetch('https://internal/daily',{method:'POST'});
+    if(!response.ok) throw new Error('Daily canvas rollover failed');
+  },
   fetch(request, env, ctx) {
     const url = new URL(request.url);
     if(url.pathname.startsWith('/tiles/')) return serveTile(request,env,ctx);
@@ -171,8 +176,37 @@ export class Whiteboard extends DurableObject {
     try { ws.close(4013,'Daily budget'); } catch {}
   }
 
+  clearCanvas(day,kind) {
+    const cleared={day,kind,at:Date.now()};
+    this.epoch=this.meter.transactionSync(()=>{
+      for(const table of ['stroke_packs','map_packs','bounds_blocks','map_blocks','tiles','strokes'])
+        this.colors.exec('DELETE FROM '+table);
+      this.colors.exec('INSERT OR REPLACE INTO board_settings VALUES(3,?)',JSON.stringify(cleared));
+      return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
+    });
+    this.activity.lastClear=cleared;
+    this.tiles=new Tiles();
+    const stats=this.history.stats;
+    this.history.reset();
+    this.history.stats=stats;
+    this.jobs.clear();
+    this.previews.clear();
+    for(const [ws,session] of this.sessions) {
+      const {state}=session;
+      session.tileIds=null;
+      state.preview=state.after=state.cached=null;
+      state.through=0;
+      try { ws.serializeAttachment(state); } catch { /* closing socket */ }
+      send(ws,{type:'epoch',epoch:this.epoch});
+    }
+  }
+
   protect() {
     this.meter.roll();
+    // The cron and the first event after midnight share one atomic day marker.
+    // Preserve the existing canvas on rollout. First reset is Dec 14, 08:00 TW.
+    const previous=this.activity.lastClear?.day ?? Math.floor(Date.UTC(2026,11,13)/86400000);
+    if(this.meter.day>previous) this.clearCanvas(this.meter.day,'daily');
     if(this.activity.data.day!==this.meter.day) this.activity.reconcile(this.sessions);
     this.activity.record();
     const level=this.activity.manual?4:this.meter.level;
@@ -198,10 +232,15 @@ export class Whiteboard extends DurableObject {
       this.activity.record(true);
     }
     const level=this.protect();
+    if(path==='/daily' && request.method==='POST') return new Response(null,{status:204});
+    if(path==='/admin/clear' && request.method==='POST' && !this.meter.reason) {
+      this.clearCanvas(this.meter.day,'manual');
+      return Response.json({epoch:this.epoch,connections:this.sessions.size},{headers:{'Cache-Control':'no-store'}});
+    }
     if(path==='/admin/usage' || path==='/admin/lock') {
       const {used,written,day}=this.meter;
       return Response.json({used,written,level,reason:this.meter.reason,reset:(day+1)*86400000,
-        ...this.activity.report(),online:this.sessions.size,waiting:this.waiting.size},
+        lastClear:this.activity.lastClear,...this.activity.report(),online:this.sessions.size,waiting:this.waiting.size},
         {headers:{'Cache-Control':'no-store'}});
     }
     if(level>=4 && path!=='/ws') return new Response('Daily budget',{status:503,
@@ -227,29 +266,6 @@ export class Whiteboard extends DurableObject {
       else return new Response(null,{status:400});
       this.notifyQuota(body.scope==='all'?null:ip);
       return Response.json({ok:true});
-    }
-    if (request.method === 'POST' && new URL(request.url).pathname === '/admin/clear') {
-      this.epoch = this.meter.transactionSync(() => {
-        this.colors.exec('DELETE FROM stroke_packs');
-        this.colors.exec('DELETE FROM map_packs');
-        this.colors.exec('DELETE FROM bounds_blocks');
-        this.colors.exec('DELETE FROM map_blocks');
-        this.colors.exec('DELETE FROM tiles');
-        this.colors.exec('DELETE FROM strokes');
-        return this.colors.exec('UPDATE board_epoch SET epoch=epoch+1 WHERE id=1 RETURNING epoch').one().epoch;
-      });
-      this.tiles=new Tiles();
-      const stats=this.history.stats;
-      this.history.reset();
-      this.history.stats=stats;
-      this.previews.clear();
-      for (const [ws,{state}] of this.sessions) {
-        state.preview = state.after = null;
-        state.through = 0;
-        ws.serializeAttachment(state);
-        send(ws,{type:'epoch',epoch:this.epoch});
-      }
-      return Response.json({epoch:this.epoch,connections:this.sessions.size});
     }
     if (request.method !== 'GET') return new Response(null,{status:405});
     const visitor=new URL(request.url).searchParams.get('visitor');

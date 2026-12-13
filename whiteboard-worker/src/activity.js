@@ -8,6 +8,7 @@ export class Activity {
     this.manual=false;
     let saved;
     for(const row of this.sql.exec('SELECT id,value FROM board_settings')) {
+      if(row.id===3) this.lastClear=JSON.parse(row.value);
       if(row.id===1) this.manual=row.value==='1';
       if(row.id===2) saved=JSON.parse(row.value);
     }

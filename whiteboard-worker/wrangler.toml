@@ -18,3 +18,7 @@ class_name = "Whiteboard"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Whiteboard"]
+
+# 00:00 UTC = 08:00 Asia/Taipei
+[triggers]
+crons = ["0 0 * * *"]

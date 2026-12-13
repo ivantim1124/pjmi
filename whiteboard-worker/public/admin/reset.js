@@ -62,6 +62,8 @@ function trend(data) {
 function show(data) {
   const {used,written,level,reason,stats,online,waiting,visitors,hits,misses,joins}=data;
   manual=data.manual;
+  if(el('last-clear')) el('last-clear').textContent=data.lastClear?
+    '上次清除（台灣時間）'+local(data.lastClear.at)+(data.lastClear.kind==='daily'?'，每日排程':'，管理員操作'):'每日清除時間為台灣時間 08:00。';
   el('level').textContent=reason?(reason==='writes'?'寫入已達上限':'讀取已達上限'):manual?'管理員已鎖定':['正常運作','全局地圖節流','暫停新自動畫','暫停入場'][level];
   el('meter').value=used;
   el('writeMeter').value=written;
@@ -110,3 +112,27 @@ async function query(change=false) {
 }
 el('usage').onsubmit=e=>{e.preventDefault();query();};
 el('toggle').onclick=()=>query(true);
+
+el('clear-board')?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const key=el('clear-key'), result=el('clear-result'), button=event.currentTarget.querySelector('button');
+  if(button.disabled) return;
+  if(!confirm('永久清空所有人的畫作與全局地圖？此操作無法復原。')) {
+    key.value='';
+    return;
+  }
+  button.disabled=true;
+  result.textContent='清除中…';
+  try {
+    const response=await fetch('/admin/clear',{method:'POST',cache:'no-store',
+      headers:{Authorization:'Bearer '+key.value.trim()}});
+    if(!response.ok) {
+      result.textContent=response.status===403?'清除專用金鑰錯誤。':'目前無法清除，請確認白板額度。';
+      return;
+    }
+    const data=await response.json();
+    result.textContent='已清除畫布，已通知 '+data.connections+' 個連線。';
+    el('last-clear').textContent='已手動清除，請重新查詢最新用量。';
+  } catch { result.textContent='無法確認結果，請先查詢上次清除時間。'; }
+  finally { key.value='';button.disabled=false; }
+});

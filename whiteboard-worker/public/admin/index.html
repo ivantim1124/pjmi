@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>白板用量與額度管理｜PJMI</title><link rel="stylesheet" href="/board.css"><script defer src="/admin/reset.js"></script></head>
+<title>白板用量與額度管理｜PJMI</title><link rel="stylesheet" href="/board.css"><script defer src="/admin/reset.js?v=clear1"></script></head>
 <body class="dashboard"><main class="admin"><a href="/">回到共享白板</a>
 <h1>白板用量</h1>
 <form id="usage">
@@ -35,7 +35,7 @@
 </div>
 <div class="panel">
 <h2>開放設定</h2>
-<p id="access"></p>
+<p id="access"></p><p id="last-clear"></p>
 <button id="toggle" type="button"></button>
 <small>操作前請在頁首重新輸入金鑰。手動鎖定會持續到管理員解除，解除後仍會遵守每日額度限制。</small>
 </div>
@@ -47,4 +47,12 @@
 <label>重置範圍<select id="scope"><option value="ip">指定 IP</option><option value="all">全部使用者</option></select></label>
 <label id="target">完整 IPv4 或 IPv6 位址<input id="ip" required maxlength="64" placeholder="203.0.113.10"></label>
 <button>重置今日額度</button><p id="result" role="status"></p>
+</form>
+<hr>
+<h2>清除共享白板</h2>
+<p>每天台灣時間 08:00 自動清空。手動清除會立即移除所有筆跡與全局地圖，無法復原。入場時間和自動畫額度不變。</p>
+<form id="clear-board">
+<label>清除專用金鑰<input id="clear-key" type="password" required autocomplete="off"></label>
+<button class="danger">清除所有畫作</button>
+<p id="clear-result" role="status"></p>
 </form></main></body></html>
