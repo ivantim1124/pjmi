@@ -33,3 +33,19 @@ export function dimensions(buffer, type) {
   }
   throw new Error('Invalid image header');
 }
+
+// Ask the decoder for a smaller bitmap before allocating any canvas.
+// Specifying only one dimension keeps the other proportional on rotated photos.
+export async function traceBitmap(file) {
+  const [width,height]=dimensions(await file.slice(0,2*1024*1024).arrayBuffer(),file.type);
+  if(!width || !height) throw new Error('Invalid dimensions');
+  if(width*height>64_000_000) throw new RangeError('Pixel limit');
+  if(Math.max(width,height)<=768) return {bitmap:await createImageBitmap(file),resized:false};
+  const resize=width>=height ? {resizeWidth:768} : {resizeHeight:768};
+  try {
+    return {bitmap:await createImageBitmap(file,{...resize,resizeQuality:'high'}),resized:true};
+  } catch(error) {
+    if(!(error instanceof TypeError)) throw error;
+    return {bitmap:await createImageBitmap(file),resized:true};
+  }
+}

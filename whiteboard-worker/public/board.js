@@ -1,4 +1,4 @@
-import { dimensions } from './image-size.js';
+import { traceBitmap } from './image-size.js';
 import { drawStroke } from './render-core.js';
 import { createOverview } from './overview.js';
 import { connectBoard } from './network.js';
@@ -555,40 +555,35 @@ function trace() {
   tracer.onmessage = ({data}) => {
     tracer.terminate();
     paths = data;
-    const {w,h} = source;
+    const {w,h,resized} = source;
     sample.width=w;
     sample.height=h;
     sample.style.maxHeight='38dvh';
     sample.style.objectFit='contain';
     for(const line of paths) drawStroke(sampleCtx,line,{x:0,y:0});
     place.disabled = !paths.length;
-    estimate.textContent = paths.length ? paths.length+' 筆，約 '+Math.ceil(paths.length*.10)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
+    estimate.textContent = paths.length ? (resized?'已等比例縮小至 '+w+' × '+h+' px。':'')+paths.length+' 筆，約 '+Math.ceil(paths.length*.10)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
   };
-  tracer.postMessage(source);
+  tracer.postMessage(source,[source.pixels.buffer]);
 }
 
 photo.onchange = async () => {
   const id = ++selection, file = photo.files[0];
   tracer?.terminate();
   source = null;
+  paths=[];
   place.disabled = true;
   sampleCtx.clearRect(0,0,sample.width,sample.height);
-  if (!file || file.size>2_000_000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
-    estimate.textContent = '請選擇 2 MB 以內的 PNG、JPEG 或 WebP。';
+  if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
+    estimate.textContent = '請選擇 PNG、JPEG 或 WebP。';
     return;
   }
   estimate.textContent = '讀取圖片中…';
   let bitmap;
   try {
-    const [originalWidth,originalHeight] = dimensions(await file.arrayBuffer(),file.type);
-    if (selection !== id) return;
-    if (!originalWidth || !originalHeight || Math.max(originalWidth,originalHeight)>2048) {
-      estimate.textContent='圖片過大，請將長邊縮至 2,048 像素以內。';
-      return;
-    }
-    bitmap = await createImageBitmap(file);
-    if (Math.max(bitmap.width,bitmap.height)>2048) throw new Error('Oversized image');
-    if (selection !== id) return;
+    const decoded=await traceBitmap(file);
+    bitmap=decoded.bitmap;
+    if(selection!==id) return;
     const k = Math.min(1,768/Math.max(bitmap.width,bitmap.height));
     const canvas = document.createElement('canvas');
     const w = canvas.width = Math.max(1,Math.round(bitmap.width*k));
@@ -596,9 +591,13 @@ photo.onchange = async () => {
     const c = canvas.getContext('2d');
     c.imageSmoothingQuality = 'high';
     c.drawImage(bitmap,0,0,w,h);
-    source = {w,h,pixels:c.getImageData(0,0,w,h).data};
+    source = {w,h,resized:decoded.resized,pixels:c.getImageData(0,0,w,h).data};
     trace();
-  } catch { if (id===selection) estimate.textContent = '無法讀取圖片，請換一張圖。'; }
+  } catch(error) {
+    if(id===selection) estimate.textContent=error.message==='Pixel limit'
+      ? '圖片超過 6,400 萬像素，為避免裝置記憶體不足，請換一張較小的圖片。'
+      : '無法讀取圖片，請換一張圖。';
+  }
   finally { bitmap?.close(); }
 };
 place.onclick = () => {
