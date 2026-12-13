@@ -71,7 +71,7 @@ PJMI 生態系（`pjmi.dpdns.org`、`school.`、`seating.`、`tools.`、`competi
 ## 各站與語氣
 | 站 | 版型 |
 | --- | --- |
-| 主站 `pjmi.dpdns.org` | 採 Apple 式設計：頂部固定選單（半透明材質，內容由下方捲過；桌機為分類連結加滑動指示器，手機為自頂端滑下的選單）+ 置中大字首屏（搜尋、四個常用入口）+ 依用途分四組的大圓角卡片目錄。動畫使用臨界阻尼的 `cubic-bezier(0.32, 0.72, 0, 1)`，按下即時縮放回饋，捲動進場用 CSS `animation-timeline: view()`，並完整支援 `prefers-reduced-motion`／`reduced-transparency`／`contrast`。只有主站頂部選單可使用 `backdrop-filter`，其餘子站維持不透明版型 |
+| 主站 `pjmi.dpdns.org` | 採 Apple 式設計：頂部固定選單（半透明材質；桌機碰到分類會展開下拉選單並顯示該分類站台，手機為自頂端滑下的選單；底部有閱讀進度線）+ 置中大字首屏（搜尋、四個常用入口）+ 數字概況 + 依用途分四組的大圓角卡片目錄（小工具箱為便當盒大卡片，內含工具直達連結）。搜尋可輸入站台、工具或細項名稱，Enter 直接跳到對應位置。支援系統深色模式。動畫使用臨界阻尼的 `cubic-bezier(0.32, 0.72, 0, 1)`，按下即時縮放回饋，捲動進場用 CSS `animation-timeline: view()`，並完整支援 `prefers-reduced-motion`／`reduced-transparency`／`contrast`。只有主站頂部選單可使用 `backdrop-filter`，其餘子站維持不透明版型 |
 | 成績計算室 `school.` | 單欄表單 + 結果面板 |
 | 座位安排 `seating.` | 操作列 + 教室座位格 + 名單側欄 |
 | 小工具箱 `tools.` | 工具清單 + 工具面板 |

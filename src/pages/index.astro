@@ -1,11 +1,17 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ViewCounter from '../components/ViewCounter.astro';
-import { iconPaths, quickAccess, serviceGroups } from '../data/services';
+import { iconPaths, quickAccess, serviceGroups, toolEntries } from '../data/services';
 
 const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
+const facts = [
+  { value: total, label: '個站台' },
+  { value: serviceGroups.length, label: '個分類' },
+  { value: toolEntries.length, label: '項本機小工具' },
+];
 ---
 <BaseLayout minimal>
+  <div class="scrim" data-scrim aria-hidden="true"></div>
   <header class="nav" data-nav>
     <div class="nav-inner">
       <a class="nav-brand" href="#top" aria-label="回到頁面頂端">校園工作區</a>
@@ -13,7 +19,7 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
       <nav class="nav-links" aria-label="站台分類" data-nav-links>
         <span class="nav-indicator" aria-hidden="true" data-nav-indicator></span>
         {serviceGroups.map((group) => (
-          <a class="nav-link" href={`#${group.id}`} data-nav-link={group.id}>{group.title}</a>
+          <a class="nav-link" href={`#${group.id}`} data-nav-link={group.id} data-mega-trigger={group.id} aria-haspopup="true" aria-expanded="false">{group.title}</a>
         ))}
       </nav>
 
@@ -27,6 +33,34 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
       </div>
     </div>
 
+    <!-- 桌機：碰到分類時展開的下拉選單 -->
+    <div class="mega" data-mega>
+      <div class="mega-clip">
+        <div class="mega-inner">
+          {serviceGroups.map((group) => (
+            <section class="mega-pane" data-mega-pane={group.id} aria-label={group.title}>
+              <div class="mega-intro">
+                <p class="mega-title">{group.title}</p>
+                <p class="mega-note">{group.note}</p>
+                <a class="mega-more" href={`#${group.id}`}>查看全部 <span aria-hidden="true">↓</span></a>
+              </div>
+              <ul class="mega-list">
+                {group.items.map((item) => (
+                  <li>
+                    <a class="mega-item" href={item.href}>
+                      <span class="mega-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[item.icon]} /></svg></span>
+                      <span class="mega-text"><span class="mega-name">{item.title}</span><span class="mega-desc">{item.desc}</span></span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <!-- 手機：自頂端滑下的選單 -->
     <div class="nav-menu" id="nav-menu" data-nav-menu>
       <ul class="nav-menu-list">
         {serviceGroups.map((group) => (
@@ -34,21 +68,23 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
         ))}
       </ul>
     </div>
+    <span class="nav-progress" data-nav-progress aria-hidden="true"></span>
   </header>
 
   <div class="page" id="top">
     <section class="hero" aria-labelledby="portal-title">
-      <p class="eyebrow">{total} 個站台</p>
+      <p class="eyebrow">校園工作區</p>
       <h1 id="portal-title">學習、班級、文件與賽事，<br class="br-wide" />一個入口全部到。</h1>
-      <p class="lede">按分類找站台，或直接搜尋名稱與用途。</p>
+      <p class="lede">輸入站台或工具名稱，按 Enter 直接開啟。</p>
 
       <form class="search" role="search" data-search-form>
-        <label class="search-label" for="portal-search">搜尋站台</label>
+        <label class="search-label" for="portal-search">搜尋站台與工具</label>
         <div class="search-field">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input id="portal-search" class="search-input" type="search" placeholder="搜尋：成績、座位、pdf" autocomplete="off" enterkeyhint="go" data-search-input />
+          <input id="portal-search" class="search-input" type="search" placeholder="搜尋：成績、json、收據、pdf" autocomplete="off" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" data-search-input />
           <button class="search-clear" type="button" data-search-clear hidden aria-label="清除搜尋">清除</button>
           <kbd class="search-kbd" aria-hidden="true">/</kbd>
+          <ul class="search-results" id="search-results" role="listbox" aria-label="搜尋結果" data-search-results hidden></ul>
         </div>
         <p class="search-status" role="status" aria-live="polite" data-search-status>共 {total} 個站台</p>
       </form>
@@ -68,6 +104,12 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
       </nav>
     </section>
 
+    <ul class="facts reveal" aria-label="站台概況">
+      {facts.map((fact) => (
+        <li class="fact"><span class="fact-value" data-count={fact.value}>{fact.value}</span><span class="fact-label">{fact.label}</span></li>
+      ))}
+    </ul>
+
     <div class="directory">
       {serviceGroups.map((group) => (
         <section class="group" id={group.id} data-group data-group-id={group.id} aria-labelledby={`group-${group.id}`}>
@@ -75,22 +117,28 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
             <h2 id={`group-${group.id}`} class="group-title">{group.title}</h2>
             <p class="group-note">{group.note}</p>
           </header>
-          <ul class="cards">
+          <ul class="cards" data-count={group.items.length}>
             {group.items.map((item) => (
-              <li class="reveal" data-service data-search={`${item.title} ${item.desc} ${item.host} ${item.keywords} ${group.title}`}>
-                <a class="card" href={item.href}>
-                  <span class="card-top">
+              <li class={`cell reveal${item.featured ? ' cell--feature' : ''}`} data-service data-search={`${item.title} ${item.desc} ${item.host} ${item.keywords} ${group.title}`}>
+                <article class="card">
+                  <div class="card-top">
                     <span class="card-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[item.icon]} /></svg>
                     </span>
                     <span class="card-arrow" aria-hidden="true">↗</span>
-                  </span>
-                  <span class="card-body">
-                    <span class="card-title">{item.title}</span>
-                    <span class="card-desc">{item.desc}</span>
-                  </span>
-                  <span class="card-host">{item.host}</span>
-                </a>
+                  </div>
+                  <div class="card-body">
+                    <h3 class="card-title"><a class="card-link" href={item.href}>{item.title}</a></h3>
+                    <p class="card-desc">{item.desc}</p>
+                  </div>
+                  {item.chips && (
+                    <ul class="chips" aria-label={`${item.title} 的工具`}>
+                      {item.chips.map((chip) => <li><a class="chip" href={chip.href}>{chip.label}</a></li>)}
+                      <li><a class="chip chip--more" href={item.href}>全部 {toolEntries.length} 項 →</a></li>
+                    </ul>
+                  )}
+                  <p class="card-host">{item.host}</p>
+                </article>
               </li>
             ))}
           </ul>
@@ -108,6 +156,8 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
   <script>
     import { initPortalSearch } from '../scripts/portal-search';
     import { initPortalNav } from '../scripts/portal-nav';
+    import { initPortalMotion } from '../scripts/portal-motion';
+    initPortalMotion();
     initPortalSearch();
     initPortalNav();
   </script>
