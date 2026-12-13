@@ -5,6 +5,7 @@ import { ReadBudget } from './read-budget.js';
 import { DurableObject } from 'cloudflare:workers';
 import { History, overlaps, parseStroke, validBox, validId } from './history.js';
 
+const robotAllowance=()=>30000+Math.floor((Date.now()%86400000)*30000/86400000);
 const MAX_SOCKETS = 110;
 const SEATS = 10, TURN = 300000;
 const MAX_MESSAGE = 24 * 1024;
@@ -234,7 +235,7 @@ export class Whiteboard extends DurableObject {
     }
     if(path==='/admin/usage' || path==='/admin/lock') {
       const {used,written,day}=this.meter;
-      return Response.json({used,written,level,reason:this.meter.reason,reset:(day+1)*86400000,
+      return Response.json({used,written,level,allowance:robotAllowance(),reason:this.meter.reason,reset:(day+1)*86400000,
         lastClear:this.activity.lastClear,...this.activity.report(),online:this.sessions.size,waiting:this.waiting.size},
         {headers:{'Cache-Control':'no-store'}});
     }
@@ -437,7 +438,7 @@ export class Whiteboard extends DurableObject {
     }
     if (msg.type==='robot') {
       // Pace admissions across the quota day, leaving the last 30k for hand ink.
-      const allowance=30000+Math.floor((Date.now()%86400000)*30000/86400000);
+      const allowance=robotAllowance();
       if(this.meter.level>=2 || this.meter.written>=allowance) {
         send(ws,{type:'robot',paused:true});
         return;
@@ -453,6 +454,7 @@ export class Whiteboard extends DurableObject {
         return;
       }
       const job=(msg.grouped===true?'b_':'')+crypto.randomUUID();
+      const prior=this.meter.written;
       const left=this.meter.transactionSync(()=>{
         this.colors.exec('DELETE FROM robot_usage WHERE day<?',day);
         this.colors.exec('DELETE FROM robot_jobs WHERE expires<?',Date.now());
@@ -460,6 +462,7 @@ export class Whiteboard extends DurableObject {
         this.colors.exec('INSERT INTO robot_jobs VALUES (?,?,?,?,?,?)',job,ip,raster?'rgb565':palette.join(','),msg.count,Date.now()+600000,this.epoch);
         return 10-used;
       });
+      this.activity.data.robotWrites+=Math.max(0,this.meter.written-prior);
       this.notifyQuota(ip,left);
       send(ws,{type:'robot',job,left});
       return;
@@ -555,6 +558,7 @@ export class Whiteboard extends DurableObject {
     const job=msg.job!=null ? this.jobs.get(msg.job):null;
     const exhausted=new Error('Job exhausted');
     let results,charged=0;
+    const before=this.meter.written;
     try {
       results=job?.index
         ? this.history.storeRobot(items,msg.job,job.index,job.remaining,exhausted)
@@ -568,7 +572,10 @@ export class Whiteboard extends DurableObject {
       console.error('Could not persist whiteboard strokes',error?.name);
       return busy();
     }
-    if(job) job.remaining-=charged;
+    if(job) {
+      job.remaining-=charged;
+      this.activity.data.robotWrites+=Math.max(0,this.meter.written-before);
+    }
     const updates=[],replies=[];
     items.forEach(({stroke,box},i)=>{
       const {seq,duplicate,conflict}=results[i];

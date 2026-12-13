@@ -20,6 +20,9 @@ export class Activity {
     this.data=saved || {day:m.day,start:Date.now(),read:m.used,write:m.written,
       hours:Array(24).fill(null),hits:0,misses:0,joins:0};
     this.data.local??=0;
+    this.data.samples??=[];
+    this.data.robotSince??=Date.now();
+    this.data.robotWrites??=0;
     this.visitors=new Set(this.data.names);
     delete this.data.names;
     if(saved) Object.assign(this.history.stats,saved.stats);
@@ -68,6 +71,11 @@ export class Activity {
     const m=this.meter, now=Date.now();
     if(this.data.day!==m.day) this.reset();
     const d=this.data;
+    // Reuse the existing rollup. Never write just to create a rate sample.
+    const samples=d.samples;
+    while(samples.length && now-samples[0][0]>31*60000) samples.shift();
+    if(!samples.length || now-samples.at(-1)[0]>=60000)
+      samples.push([now,m.used,m.written]);
     const slot=Math.floor(now/3600000)%24;
     const hour=d.hours[slot]??=[0,0];
     if(d.read!==m.used || d.write!==m.written) {
@@ -86,7 +94,11 @@ export class Activity {
 
   report() {
     const {start,hours,hits,misses,joins,local}=this.data;
+    const {samples,robotSince,robotWrites}=this.data;
+    const now=Date.now();
+    const baseline=samples.find(([time])=>now-time<=31*60000 && now-time>=15*60000);
     return {start,hours,hits,misses,joins,local,visitors:this.visitors.size,
-      manual:this.manual,now:Date.now(),stats:this.history.stats};
+      baseline:baseline??null,robotSince,robotWrites,
+      manual:this.manual,now,stats:this.history.stats};
   }
 }

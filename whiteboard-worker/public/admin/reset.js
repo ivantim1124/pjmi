@@ -50,14 +50,23 @@ function trend(data) {
     chart.append(line);
   }
   el('since').textContent='本期從 '+local(start)+' 起統計（台灣時間）';
-  const elapsed=now-start;
-  const totals=rows.reduce((acc,row)=>acc.map((v,k)=>v+(row?.[k]||0)),[0,0]);
-  const delays=totals.map((n,k)=>n?elapsed*([4500000-used,90000-written][k]/n):Infinity);
+  const room=Math.max(0,data.allowance-written);
+  const paused=manual || data.reason || used>=3500000 || !room;
+  el('robot-status').textContent=(paused?'暫停新自動畫':'自動畫開放中')+'　目前全板寫入門檻 '+number(data.allowance)+' 列，距門檻 '+number(room)+' 列。';
+  el('robot-writes').textContent='自 '+local(data.robotSince)+' 起，自動畫建立任務與存筆跡估計寫入 '+number(data.robotWrites)+' 列（含相關清理與計量，分批保存）。';
+  const remaining=[Math.max(0,4500000-used),Math.max(0,90000-written)];
+  const safe=Math.floor(remaining[1]*hour/Math.max(1,reset-now));
+  const base=data.baseline;
+  const elapsed=base?now-base[0]:0;
+  const rates=base?[used-base[1],written-base[2]].map(n=>Math.max(0,n)*hour/elapsed):null;
+  const pace=rates?'近 '+Math.round(elapsed/60000)+' 分鐘平均每小時寫入 '+number(Math.round(rates[1]))+' 列。':'';
+  el('pace').textContent=pace+'距重置前，平均每小時可寫入約 '+number(safe)+' 列。';
+  const delays=rates?.map((rate,i)=>rate>0?remaining[i]*hour/rate:Infinity)??[Infinity,Infinity];
   const wait=Math.min(...delays);
   el('forecast').textContent=data.reason?'已達自動鎖定門檻。':manual?'手動鎖定中，暫停預測。':
-    elapsed<15*60000?'累積 15 分鐘後開始預測。':
-    now+wait>=reset?'依本期平均速度，預計重置前不會達到鎖定門檻。':
-    '依本期平均速度，預計 '+local(now+wait)+'（台灣時間）達到'+(delays[0]<=delays[1]?'讀取':'寫入')+'鎖定門檻。';
+    !rates?'近期樣本不足，需至少 15 分鐘才能估算。':
+    now+wait>=reset?'若維持近期速度，重置前不會達到鎖定門檻。':
+    '若維持近期速度，約在 '+local(now+wait)+'（台灣時間）達到'+(delays[0]<=delays[1]?'讀取':'寫入')+'鎖定門檻。流量或限流狀態改變時，時間會隨之變動。';
 }
 function show(data) {
   const {used,written,level,reason,stats,online,waiting,visitors,hits,misses,joins}=data;

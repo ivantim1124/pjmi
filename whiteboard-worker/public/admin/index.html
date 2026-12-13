@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>白板用量與額度管理｜PJMI</title><link rel="stylesheet" href="/board.css"><script defer src="/admin/reset.js?v=clear2"></script></head>
+<title>白板用量與額度管理｜PJMI</title><link rel="stylesheet" href="/board.css"><script defer src="/admin/reset.js?v=rate3"></script></head>
 <body class="dashboard"><main class="admin"><a href="/">回到共享白板</a>
 <h1>白板用量</h1>
 <form id="usage">
@@ -17,6 +17,9 @@
 <div><div class="row"><b>寫入</b><strong id="writePct"></strong></div>
 <progress aria-label="寫入占鎖定門檻比例" id="writeMeter" max="90000"></progress><p id="write"></p></div>
 </div>
+<p id="robot-status"></p>
+<p id="robot-writes"></p>
+<p id="pace"></p>
 <p id="forecast"></p>
 <small>台灣時間每天 08:00 重算。自動畫的全板寫入門檻從早上 8 點的 3 萬列逐步增加，每小時增加 1,250 列，上限 6 萬列。達當下門檻或讀取達 350 萬列時暫停新自動畫。百分比以鎖定門檻計算，讀取 450 萬列或寫入 9 萬列即自動鎖定。估計值含預留量，僅統計白板。帳戶總量請以 Cloudflare 為準。</small>
 </div>
@@ -24,7 +27,7 @@
 <h2>訪客與快取</h2>
 <p id="people"></p>
 <p id="local"></p><p id="cdn"></p><p id="hit"></p><p id="saved"></p>
-<small>訪客按入場瀏覽器去重。裝置快取計入直接重用的區塊或分頁。CDN 僅計瀏覽器回報的網路請求，沒有請求時不計命中率。統計分批保存，休眠時可能遺漏部分樣本。</small>
+<small>訪客按入場瀏覽器去重。裝置快取計入直接重用的區塊或分頁。CDN 未命中仍可能由後端記憶體供應。CDN 僅計瀏覽器回報的網路請求，沒有請求時不計命中率。統計分批保存，休眠時可能遺漏部分樣本。</small>
 </div>
 <div class="panel">
 <h2>每小時用量</h2>
