@@ -2,8 +2,6 @@ export const siteConfig = {
   name: '校園工作區',
   displayName: '工具入口',
   description: '學習、班級管理、文件處理與賽事資訊。',
-  recruitmentUrl:
-    'https://script.google.com/macros/s/AKfycbwi2G1wPeCNcKmupVEWUI9cmxC3sBgdoqi2wd_JlVYJg8eWBWoeHcRPQSRWhPfagt84/exec',
   competitionBoardUrl: 'https://competitions.pjmi.dpdns.org/',
   vocabularyPracticeUrl: 'https://englishword.pjmi.dpdns.org/',
   seatingPlannerUrl: 'https://seating.pjmi.dpdns.org/',

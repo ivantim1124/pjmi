@@ -148,20 +148,6 @@ npm run deploy
 
 不要只手動新增 CNAME 而跳過 Pages 的 Custom domains 綁定流程，否則網域可能無法解析。
 
-### 6. 建議加入 API 限流（只在你能管理 Cloudflare zone 時）
-
-Cloudflare → `pjmi.dpdns.org` → Security → Security rules → Rate limiting rules：
-
-- 條件：URI Path starts with `/api/`
-- 免費方案：每個來源每 10 秒最多 20 次，Action 使用 Block 10 秒。
-- Pro／Business：另外為 `/api/auth/login` 設定較嚴格的登入限流。
-
-程式本身也會限制登入失敗次數：同一來源 15 分鐘內失敗 5 次後暫停約 30 分鐘。公開單字與搜尋 API 使用固定快取鍵在 Cloudflare 邊緣快取，避免用隨機查詢字串反覆打到 D1；API URL 限制為 2048 字元，POST／匯入請求先限制約 3 MiB。瀏覽次數改為同一瀏覽器 30 分鐘只計一次，並對已計數讀取使用短邊緣快取。這些是補強，不取代 Cloudflare 邊緣層防護。
-
-目前 `wrangler.toml` 的 `BLOCK_NON_TW_SITE = "1"` 會讓 Cloudflare 能辨識國家的情況下，只允許台灣（TW）來源載入整個網站；海外來源會直接看到「目前不支援您所在的國家／地區」的 403 頁面。`BLOCK_NON_TW_API = "1"` 會再對 API 維持同樣的限制。若你要允許海外學生練習，將兩個設定都改成 `"0"` 後重新部署。
-
-完整的 DDoS、WAF、國家封鎖、Pages 預覽網址與限流設定請看本專案的 [`SECURITY.md`](SECURITY.md)。如果 `pjmi.dpdns.org` 是別人管理的父網域，你不能在自己的 Cloudflare 帳號替它建立 zone WAF 規則；此時仍保留程式層的台灣 API 限制，但要請父網域管理者代設邊緣規則。
-
 ## 每日測驗額度
 
 每個 IP 和本站簽發的瀏覽器裝置 Cookie 各限每天 20 次；任一額度用完就不能開始新的測驗。每天依 `Asia/Taipei` 時間 00:00 重置。開始一次測驗即計次，提早離開不退還；「只練錯題」也算一次，預習及搜尋不計次。共用網路會共用 IP 額度。裝置代號代表瀏覽器，並非不可變的硬體識別碼；清除 Cookie 後仍受原 IP 額度限制。

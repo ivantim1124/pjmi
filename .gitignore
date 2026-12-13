@@ -3,3 +3,9 @@ dist/
 .astro/
 .DS_Store
 .dev.vars
+
+# 內部安全與營運文件不納入公開儲存庫
+SECURITY.md
+**/SECURITY.md
+.dev.vars
+.env
