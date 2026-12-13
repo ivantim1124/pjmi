@@ -137,6 +137,47 @@ export class History {
       });
     };
     const results=charge || items.length>1 ? this.storage.transactionSync(write) : write();
+    return this.publish(items,bodies,results);
+  }
+
+  // A robot batch occupies one physical row keyed by its LAST logical seq.
+  // Plain inserts thus still allocate the next seq. The reserved ':' key
+  // records job-local IDs so reconnects can recover charges via the ID index.
+  robotIndex(job) {
+    const index=new Map();
+    for(const {id,seq} of this.sql.exec(
+      'SELECT id,seq FROM strokes WHERE id>=? AND id<?',':'+job+':',':'+job+';')) {
+      const ids=id.split(':')[2].split(',');
+      ids.forEach((suffix,i)=>index.set(job+'_'+suffix,seq-ids.length+1+i));
+    }
+    return index;
+  }
+
+  storeRobot(items,job,index,limit,exhausted) {
+    const fresh=items.filter(({stroke})=>!index.has(stroke.id));
+    if(index.size+fresh.length>limit) throw exhausted;
+    const bodies=items.map(({stroke})=>JSON.stringify(stroke));
+    const first=this.latest()+1;
+    let next=first;
+    const results=items.map(({stroke},i)=>{
+      const seq=index.get(stroke.id);
+      if(!seq) return {seq:next++,duplicate:false,conflict:false};
+      const {seq:ignored,...old}=this.read([seq])[0];
+      return {seq,duplicate:true,conflict:JSON.stringify(old)!==bodies[i]};
+    });
+    if(fresh.length) {
+      const key=':'+job+':'+fresh.map(({stroke})=>stroke.id.slice(job.length+1)).join(',');
+      // SQLite's flexible typing lets the bounds query load the small box
+      // list without reading the full drawing. Numeric x0 is legacy/manual.
+      this.sql.exec('INSERT INTO strokes VALUES(?,?,?,?,?,?,?)',next-1,key,
+        fresh.map(({stroke})=>JSON.stringify(stroke)).join('\n'),
+        JSON.stringify(fresh.map(item=>item.box)),0,0,0);
+      fresh.forEach(({stroke},i)=>index.set(stroke.id,first+i));
+    }
+    return this.publish(items,bodies,results);
+  }
+
+  publish(items,bodies,results) {
     results.forEach(({seq,duplicate},i)=>{
       if(duplicate) return;
       this.high=seq;
@@ -174,9 +215,17 @@ export class History {
         return rows;
       }
     }
-    const rows=Array.from(this.sql.exec(
-      'SELECT seq,x0,y0,x1,y1 FROM strokes WHERE seq BETWEEN ? AND ? ORDER BY seq',start,end
-    ),r=>({seq:r.seq,box:[r.x0,r.y0,r.x1,r.y1]}));
+    const rows=[];
+    // At most eight logical strokes share a row, including across blocks.
+    for(const r of this.sql.exec(
+      'SELECT seq,x0,y0,x1,y1 FROM strokes WHERE seq BETWEEN ? AND ? ORDER BY seq',start,end+7
+    )) {
+      const boxes=typeof r.x0==='string'?JSON.parse(r.x0):[[r.x0,r.y0,r.x1,r.y1]];
+      boxes.forEach((box,i)=>{
+        const seq=r.seq-boxes.length+1+i;
+        if(seq>=start && seq<=end) rows.push({seq,box});
+      });
+    }
     if(end<=this.latest()) this.saveBlock(start,rows);
     else this.tail=rows;
     return rows;
@@ -244,12 +293,19 @@ export class History {
       missing.push(...group);
     }
     if(missing.length) {
-      const rows=missing.at(-1)-missing[0]+1===missing.length
-        ? this.sql.exec('SELECT seq,body FROM strokes WHERE seq BETWEEN ? AND ?',missing[0],missing.at(-1))
-        : this.sql.exec('SELECT seq,body FROM strokes WHERE seq IN ('+missing.map(()=>'?').join(',')+')',...missing);
+      const contiguous=missing.at(-1)-missing[0]+1===missing.length;
+      const rows=contiguous
+        ? this.sql.exec('SELECT seq,body FROM strokes WHERE seq BETWEEN ? AND (SELECT MIN(seq) FROM strokes WHERE seq>=?)',missing[0],missing.at(-1))
+        : this.sql.exec(
+        'WITH wanted(n) AS (VALUES '+missing.map(()=>'(?)').join(',')+
+        ') SELECT seq,body FROM strokes WHERE seq IN (SELECT (SELECT MIN(seq) FROM strokes WHERE seq>=n) FROM wanted)',...missing);
       for(const {seq,body} of rows) {
-        found.set(seq,body);
-        this.bodies.put(seq,body);
+        const parts=body.split('\n');
+        parts.forEach((part,i)=>{
+          const id=seq-parts.length+1+i;
+          found.set(id,part);
+          this.bodies.put(id,part);
+        });
         this.stats.rawRows++;
       }
       for(const start of build) this.snapshot('stroke_packs',start,PAGE_SIZE,this.bodies);

@@ -137,13 +137,13 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     for(const entry of pending.values()) {
       if(entry.job!==next.job || entry.epoch!==next.epoch) break;
       const size=JSON.stringify(entry.stroke).length+1;
-      if(strokes.length && length+size>96*1024) break;
+      if(strokes.length && length+size>(next.job?.startsWith('b_')?192:96)*1024) break;
       strokes.push(entry.stroke);
       length+=size;
       if(!batching || single || strokes.length===8) break;
     }
     if(batching && !single && strokes.length<8) {
-      const windowMs=next.job?220:50;
+      const windowMs=next.job?.startsWith('b_')?520:next.job?220:50;
       const age=performance.timeOrigin+performance.now()-next.created;
       if(age>=0 && age<windowMs) {
         commitTimer=setTimeout(()=>{commitTimer=null;flush();},Math.ceil(windowMs-age));
@@ -616,7 +616,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     quota() { send({type:'quota'}); },
     startRobot(palette,count) {
       return new Promise(resolve=>{
-        if (!synced || robotReply || !send({type:'robot',palette,count,epoch})) return resolve({});
+        if (!synced || robotReply || !send({type:'robot',palette,count,epoch,grouped:true})) return resolve({});
         robotReply=resolve;
       });
     },

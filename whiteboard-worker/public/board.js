@@ -2,7 +2,7 @@ import { robotLines } from './robot-lines.js';
 import { traceBitmap } from './image-size.js?v=20261213-resize2';
 import { drawStroke } from './render-core.js';
 import { createOverview } from './overview.js';
-import { connectBoard } from './network.js';
+import { connectBoard } from './network.js?v=group1';
 import { createRenderer } from './render.js';
 
 const byId = id => document.getElementById(id);
@@ -627,7 +627,7 @@ async function drawRobot(point) {
   if (run!==runId) return;
   if (!reply.job) {
     stopRobot();
-    estimate.textContent=reply.paused?'為保留手繪額度，自動畫暫停至台灣時間早上 8 點。':reply.left===0?'今日額度已用完，請明天再試。':'尚未連線，請稍後重試。';
+    estimate.textContent=reply.paused?'為保留手繪額度，自動畫暫停，請稍後再試。每日早上 8 點重算。':reply.left===0?'今日額度已用完，請明天再試。':'尚未連線，請稍後重試。';
     bot.showModal();
     return;
   }
@@ -645,7 +645,7 @@ async function drawRobot(point) {
     }
     if (!stroke) {
       const line=lines[i];
-      stroke={...line,id:newId()};
+      stroke={...line,id:reply.job.startsWith('b_')?reply.job+'_'+i:newId()};
       robotStroke=stroke.id;
       phase=0;
     }

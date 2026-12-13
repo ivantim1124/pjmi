@@ -139,6 +139,7 @@ export class Whiteboard extends DurableObject {
       job=this.colors.exec('SELECT ip,color,epoch,remaining,expires FROM robot_jobs WHERE id=?',id).toArray()[0];
       if(!job) return false;
       if(this.jobs.size>=128) this.jobs.delete(this.jobs.keys().next().value);
+      if(id.startsWith('b_')) job.index=this.history.robotIndex(id);
       this.jobs.set(id,job);
     }
     return job.ip===ip && job.epoch===this.epoch && (replay || job.remaining>0) &&
@@ -386,7 +387,7 @@ export class Whiteboard extends DurableObject {
     const session = this.sessions.get(ws);
     if (!session) return;
     if (session.state.until<=Date.now()) return this.balance();
-    if (typeof raw !== 'string' || raw.length > 96*1024) {
+    if (typeof raw !== 'string' || raw.length > 192*1024) {
       ws.close(1009, 'Message too large');
       return;
     }
@@ -401,6 +402,9 @@ export class Whiteboard extends DurableObject {
       return;
     }
     const { state, budgets } = session;
+    if(raw.length>96*1024 && !(msg.type==='commits' && validId(msg.job) && msg.job.startsWith('b_'))) {
+      ws.close(1009,'Message too large'); return;
+    }
     if(msg.type==='cacheSample') {
       if(!consume(budgets,'sample')) return;
       this.activity.sample(msg);
@@ -432,7 +436,9 @@ export class Whiteboard extends DurableObject {
       return;
     }
     if (msg.type==='robot') {
-      if(this.meter.level>=2 || this.meter.written>=60000) {
+      // Pace admissions across the quota day, leaving the last 30k for hand ink.
+      const allowance=30000+Math.floor((Date.now()%86400000)*30000/86400000);
+      if(this.meter.level>=2 || this.meter.written>=allowance) {
         send(ws,{type:'robot',paused:true});
         return;
       }
@@ -446,7 +452,7 @@ export class Whiteboard extends DurableObject {
         send(ws,{type:'robot',left:this.quota(ip)});
         return;
       }
-      const job=crypto.randomUUID();
+      const job=(msg.grouped===true?'b_':'')+crypto.randomUUID();
       const left=this.meter.transactionSync(()=>{
         this.colors.exec('DELETE FROM robot_usage WHERE day<?',day);
         this.colors.exec('DELETE FROM robot_jobs WHERE expires<?',Date.now());
@@ -518,6 +524,11 @@ export class Whiteboard extends DurableObject {
   }
 
   authorize(state,msg,input) {
+    if(msg.job && typeof msg.job!=='string') return null;
+    if(typeof msg.job==='string' && msg.job.startsWith('b_')) {
+      if(typeof input?.id!=='string' || !input.id.startsWith(msg.job+'_') ||
+         !/^[0-9]{1,3}$/.test(input.id.slice(msg.job.length+1))) return null;
+    } else if(typeof input?.id==='string' && input.id.startsWith('b_')) return null;
     const parsed=parseStroke(input);
     if(!parsed) return null;
     const {kind,color}=parsed.stroke;
@@ -545,7 +556,9 @@ export class Whiteboard extends DurableObject {
     const exhausted=new Error('Job exhausted');
     let results,charged=0;
     try {
-      results=this.history.storeMany(items,job ? n=>{
+      results=job?.index
+        ? this.history.storeRobot(items,msg.job,job.index,job.remaining,exhausted)
+        : this.history.storeMany(items,job ? n=>{
         if(n>job.remaining) throw exhausted;
         this.colors.exec('UPDATE robot_jobs SET remaining=remaining-? WHERE id=?',n,msg.job);
         charged=n;

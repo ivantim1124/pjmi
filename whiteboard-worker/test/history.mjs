@@ -69,3 +69,25 @@ db.exec('DELETE FROM stroke_packs');
 const protectedBoard=new History(paused);
 protectedBoard.read(Array.from({length:24},(_,i)=>i+1));
 assert.equal(db.prepare('SELECT count(*) n FROM stroke_packs').get().n,0);
+
+// Robot rows may straddle bounds blocks, map pages and batches of hand ink.
+db.exec('DELETE FROM strokes; DELETE FROM map_blocks; DELETE FROM bounds_blocks; DELETE FROM map_packs; DELETE FROM stroke_packs');
+h=new History(storage);
+for(let i=1;i<=125;i++) add(i);
+const job='b_testjob', index=h.robotIndex(job);
+const grouped=batch.map(({stroke,box},i)=>({stroke:{...stroke,id:job+'_'+i},box}));
+const save=(items,idx)=>h.storeRobot(items,job,idx,8,new Error('quota'));
+save(grouped,index);
+assert.equal(add(134).seq,134);
+assert.equal(db.prepare('SELECT count(*) AS n FROM strokes').get().n,127);
+db.exec('DELETE FROM bounds_blocks');
+h=new History(storage);
+const restored=h.robotIndex(job);
+assert.deepEqual(restored,index);
+assert.deepEqual(h.read([126,129,133,134]).map(s=>s.id),['b_testjob_0','b_testjob_3','b_testjob_7','testmark134']);
+assert.deepEqual(h.page([-1,-1,10,10],125,134).strokes.map(s=>s.id),grouped.map(x=>x.stroke.id));
+assert.deepEqual(h.overview(125,(seq,s)=>({seq,id:s.id})).marks.map(m=>m.seq),[126,127,128,129,130,131,132,133,134]);
+assert.ok(save(grouped.slice(2),restored).every(r=>r.duplicate&&!r.conflict));
+assert.ok(save([{stroke:{...grouped[1].stroke,width:2},box:grouped[1].box}],restored)[0].conflict);
+assert.throws(()=>save(batch,restored),/quota/);
+assert.equal(h.latest(),134);
