@@ -6,17 +6,39 @@ import { iconPaths, quickAccess, serviceGroups } from '../data/services';
 const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
 ---
 <BaseLayout minimal>
-  <div class="page">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="主頁">
-        <span class="brand-mark" aria-hidden="true">工</span>
-        <span class="brand-name">校園工作區</span>
-      </a>
-      <span class="topbar-meta">{total} 個站台</span>
-    </header>
+  <header class="nav" data-nav>
+    <div class="nav-inner">
+      <a class="nav-brand" href="#top" aria-label="回到頁面頂端">校園工作區</a>
 
+      <nav class="nav-links" aria-label="站台分類" data-nav-links>
+        <span class="nav-indicator" aria-hidden="true" data-nav-indicator></span>
+        {serviceGroups.map((group) => (
+          <a class="nav-link" href={`#${group.id}`} data-nav-link={group.id}>{group.title}</a>
+        ))}
+      </nav>
+
+      <div class="nav-actions">
+        <button class="nav-icon" type="button" aria-label="搜尋站台" data-nav-search>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        </button>
+        <button class="nav-icon nav-toggle" type="button" aria-label="開啟選單" aria-expanded="false" aria-controls="nav-menu" data-nav-toggle>
+          <span class="nav-bars" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="nav-menu" id="nav-menu" data-nav-menu>
+      <ul class="nav-menu-list">
+        {serviceGroups.map((group) => (
+          <li><a class="nav-menu-link" href={`#${group.id}`} data-nav-link={group.id}>{group.title}<span class="nav-menu-note">{group.note}</span></a></li>
+        ))}
+      </ul>
+    </div>
+  </header>
+
+  <div class="page" id="top">
     <section class="hero" aria-labelledby="portal-title">
-      <p class="eyebrow">WORKSPACE</p>
+      <p class="eyebrow">{total} 個站台</p>
       <h1 id="portal-title">學習、班級、文件與賽事，<br class="br-wide" />一個入口全部到。</h1>
       <p class="lede">按分類找站台，或直接搜尋名稱與用途。</p>
 
@@ -47,26 +69,27 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
     </section>
 
     <div class="directory">
-      {serviceGroups.map((group, index) => (
-        <section class="group" data-group aria-labelledby={`group-${group.id}`}>
-          <header class="group-head">
-            <span class="group-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+      {serviceGroups.map((group) => (
+        <section class="group" id={group.id} data-group data-group-id={group.id} aria-labelledby={`group-${group.id}`}>
+          <header class="group-head reveal">
             <h2 id={`group-${group.id}`} class="group-title">{group.title}</h2>
             <p class="group-note">{group.note}</p>
           </header>
-          <ul class="rows">
+          <ul class="cards">
             {group.items.map((item) => (
-              <li data-service data-search={`${item.title} ${item.desc} ${item.host} ${item.keywords} ${group.title}`}>
-                <a class="row" href={item.href}>
-                  <span class="row-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[item.icon]} /></svg>
+              <li class="reveal" data-service data-search={`${item.title} ${item.desc} ${item.host} ${item.keywords} ${group.title}`}>
+                <a class="card" href={item.href}>
+                  <span class="card-top">
+                    <span class="card-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[item.icon]} /></svg>
+                    </span>
+                    <span class="card-arrow" aria-hidden="true">↗</span>
                   </span>
-                  <span class="row-body">
-                    <span class="row-title">{item.title}</span>
-                    <span class="row-desc">{item.desc}</span>
-                    <span class="row-host">{item.host}</span>
+                  <span class="card-body">
+                    <span class="card-title">{item.title}</span>
+                    <span class="card-desc">{item.desc}</span>
                   </span>
-                  <span class="row-arrow" aria-hidden="true">↗</span>
+                  <span class="card-host">{item.host}</span>
                 </a>
               </li>
             ))}
@@ -84,6 +107,8 @@ const total = serviceGroups.reduce((sum, group) => sum + group.items.length, 0);
 
   <script>
     import { initPortalSearch } from '../scripts/portal-search';
+    import { initPortalNav } from '../scripts/portal-nav';
     initPortalSearch();
+    initPortalNav();
   </script>
 </BaseLayout>
