@@ -334,6 +334,11 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         break;
       case 'maintenance':
         ended=true;
+        admitted=synced=false;
+        cancelTiles();
+        clearTimeout(mapTimer);
+        clearTimeout(pageTimer);
+        clearTimeout(commitTimer);
         clearTimeout(handshakeTimer);
         onSeat(data);
         setTimeout(() => {

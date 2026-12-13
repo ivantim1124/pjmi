@@ -39,14 +39,7 @@ function address(value) {
 export default {
   fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Account read suspension. Expire automatically at the announced UTC reset.
-    const until = Date.parse('2026-12-13T00:00:00Z');
-    const remaining = until - Date.now();
-    const suspended = url.hostname === 'whiteboard.pjmi.dpdns.org' && remaining > 0;
-    if(url.pathname.startsWith('/tiles/'))
-      return suspended ? new Response(null,{status:503}) : serveTile(request,env,ctx);
-    if (suspended && url.pathname.startsWith('/admin/'))
-      return new Response('Maintenance', {status:503, headers:{'Retry-After':String(Math.ceil(remaining/1000))}});
+    if(url.pathname.startsWith('/tiles/')) return serveTile(request,env,ctx);
     if (url.pathname === '/admin/robot-reset' || url.pathname === '/admin/usage') {
       if (request.method !== 'POST' || !env.ROBOT_ADMIN_KEY ||
           request.headers.get('Authorization') !== 'Bearer ' + env.ROBOT_ADMIN_KEY)
@@ -65,13 +58,6 @@ export default {
     }
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) return new Response('Invalid origin', { status: 403 });
-    if (suspended) {
-      const [client, server] = Object.values(new WebSocketPair());
-      server.accept();
-      server.send(JSON.stringify({type:'maintenance',remaining}));
-      server.close(4013,'Read quota');
-      return new Response(null,{status:101, webSocket:client});
-    }
     return env.BOARD.get(env.BOARD.idFromName('public')).fetch(request);
   },
 };
@@ -175,11 +161,11 @@ export class Whiteboard extends DurableObject {
   }
 
   pause(ws) {
-    send(ws,{type:'maintenance',reason:this.meter.level>=4?'reads':'entry',
+    send(ws,{type:'maintenance',reason:this.meter.reason || 'entry',reset:(this.meter.day+1)*86400000,
       remaining:86400000-Date.now()%86400000});
     this.waiting.delete(ws);
     this.sessions.delete(ws);
-    try { ws.close(4013,'Read budget'); } catch {}
+    try { ws.close(4013,'Daily budget'); } catch {}
   }
 
   protect() {
@@ -193,14 +179,21 @@ export class Whiteboard extends DurableObject {
   }
 
   async fetch(request) {
+    try { return await this.respond(request); }
+    finally { this.protect(); }
+  }
+
+  async respond(request) {
     const level=this.protect();
     const path=new URL(request.url).pathname;
     if(path==='/admin/usage') {
       const {used,written,day}=this.meter;
-      return Response.json({used,written,level,reset:(day+1)*86400000,
+      return Response.json({used,written,level,reason:this.meter.reason,reset:(day+1)*86400000,
         stats:this.history.stats,online:this.sessions.size,waiting:this.waiting.size},
         {headers:{'Cache-Control':'no-store'}});
     }
+    if(level>=4 && path!=='/ws') return new Response('Daily budget',{status:503,
+      headers:{'Cache-Control':'no-store','Retry-After':String(Math.ceil(((this.meter.day+1)*86400000-Date.now())/1000))}});
     if(path.startsWith('/tiles/')) {
       const [, ,id,after]=path.split('/');
       const visitor=request.headers.get('X-Board-Visitor');
@@ -213,7 +206,6 @@ export class Whiteboard extends DurableObject {
       if(!body) return new Response(null,{status:409});
       return new Response(body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}});
     }
-    if(level>=4 && request.method!=='GET') return new Response('Read budget',{status:503});
     if (request.method === 'POST' && new URL(request.url).pathname === '/admin/robot-reset') {
       const body=await request.json().catch(()=>null);
       if(this.protect()>=4) return new Response(null,{status:503});
@@ -314,6 +306,7 @@ export class Whiteboard extends DurableObject {
         ON CONFLICT(visitor) DO UPDATE SET until_ms=excluded.until_ms
         WHERE turns.until_ms<=? RETURNING until_ms`,state.visitor,now+TURN,now).toArray()[0];
       state.until=added?.until_ms ?? this.colors.exec('SELECT until_ms FROM turns WHERE visitor=?',state.visitor).one().until_ms;
+      if(this.meter.level>=4) { this.pause(ws); this.protect(); return; }
       ws.serializeAttachment(state);
       this.sessions.set(ws,{state,budgets:new Map()});
       send(ws,{type:'admitted',batch:true,packedPreview:true,remaining:state.until-now});
@@ -322,10 +315,13 @@ export class Whiteboard extends DurableObject {
       for(const [peer,session] of this.sessions)
         if(peer!==ws && session.state.location) send(ws,session.state.location);
     }
+    if(this.protect()>=4) return;
     this.presence();
     const next=Math.min(...Array.from(this.sessions.values(),s=>s.state.until));
     if (Number.isFinite(next) && next!==this.scheduled) {
       this.scheduled=next;
+      this.meter.alarmWrite();
+      if(this.protect()>=4) return;
       return this.ctx.storage.setAlarm(next).catch(error=>{ this.scheduled=null; throw error; });
     }
   }

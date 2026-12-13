@@ -34,12 +34,12 @@ el('usage').onsubmit=async event=>{
       el('message').textContent=res.status===403?'管理員金鑰錯誤。':'暫時無法查詢。';
       return;
     }
-    const {used,written,level,stats,online,waiting}=await res.json();
+    const {used,written,level,reason,stats,online,waiting}=await res.json();
     const count=stats.bodyHits+stats.packedRows+stats.rawRows;
-    el('level').textContent=['正常運作','全局地圖節流','暫停新自動畫','暫停入場','暫停讀取'][level];
+    el('level').textContent=['正常運作','全局地圖節流','暫停新自動畫','暫停入場',reason==='writes'?'已鎖定（寫入）':'已鎖定（讀取）'][level];
     el('read').textContent='讀取估計 '+number(used)+' 列，距離白板停讀門檻還有 '+number(Math.max(0,4500000-used))+' 列';
     el('meter').value=used;
-    el('write').textContent='寫入估計 '+number(written)+' 列';
+    el('write').textContent='寫入估計 '+number(written)+' 列，距離白板停寫門檻還有 '+number(Math.max(0,90000-written))+' 列';
     el('people').textContent='在線 '+online+' / 10 人，排隊 '+waiting+' 人';
     el('hit').textContent='後端筆跡記憶體命中率 '+(count?(100*stats.bodyHits/count).toFixed(1)+'%':'尚無樣本');
     el('saved').textContent='快照供應 '+number(stats.packedRows)+' 筆筆跡、'+number(stats.mapHits)+' 筆地圖摘要。';

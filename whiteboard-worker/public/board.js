@@ -109,7 +109,7 @@ byId('rejoin').onclick=()=>{
   onSeat({type:'connecting'});
   network.rejoin();
 };
-function onSeat({type,position,remaining,reason}) {
+function onSeat({type,position,remaining,reason,reset}) {
   clearInterval(countdown);
   if(type==='admitted') {
     gate.close();
@@ -131,9 +131,13 @@ function onSeat({type,position,remaining,reason}) {
   chooser.close();
   const retry=type==='expired'||type==='duplicate';
   byId('rejoin').hidden=!retry;
-  byId('seat-title').textContent=type==='maintenance'?(reason==='entry'?'暫停入場':'白板暫停同步'):type==='waiting'?'排隊第 '+position+' 位':
+  byId('seat-title').textContent=type==='maintenance'?(reason==='entry'?'暫停入場':'白板已自動鎖定'):type==='waiting'?'排隊第 '+position+' 位':
     type==='expired'?'本輪時間已到':type==='duplicate'?'此瀏覽器已有白板頁面':'正在重新連線';
-  byId('seat-info').textContent=type==='maintenance'?((reason==='entry'?'為保留線上使用者的繪圖額度，暫停新入場。':'已達每日讀取保護上限。')+'台灣時間下一個早上 8 點後會自動重連。'):type==='waiting'?'目前 10 人已滿。輪到你時會自動進場，從入場開始計時 5 分鐘。':
+  const resume=type==='maintenance' ? new Date(reset || Date.now()+remaining).toLocaleString('zh-TW',
+    {timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
+  const cause=reason==='entry'?'為保留線上使用者的繪圖額度，暫停新入場。':
+    reason==='writes'?'已達每日寫入保護上限。':'已達每日讀取保護上限。';
+  byId('seat-info').textContent=type==='maintenance'?cause+'台灣時間 '+resume+' 後會自動重連。':type==='waiting'?'目前 10 人已滿。輪到你時會自動進場，從入場開始計時 5 分鐘。':
     type==='duplicate'?'請回到原頁面，或先關閉原頁面再排隊。':
     type==='expired'?'已釋出名額。想繼續畫，可以回到隊尾。':'網路恢復後會自動嘗試入場。';
   if(!gate.open) gate.showModal();

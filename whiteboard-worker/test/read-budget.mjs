@@ -22,7 +22,7 @@ const storage={
 try {
   let budget=new ReadBudget(storage);
   budget.sql.exec('mark',128);
-  assert.equal(new ReadBudget(storage).written,128);
+  assert.equal(new ReadBudget(storage).written,136);
   budget=new ReadBudget(storage);
   for(const [index,limit] of [2500000,3500000,4000000,4500000].entries()) {
     budget.sql.exec('scan',limit-budget.used-2);
@@ -33,8 +33,20 @@ try {
     assert.equal(budget.level,index+1);
     assert.ok(budget.used>=limit);
   }
+  assert.equal(budget.reason,'reads');
   now+=1000;
   assert.equal(budget.level,0);
   assert.equal(new ReadBudget(storage).level,0);
   assert.equal(budget.written,0);
+  budget.sql.exec('mark',89999);
+  assert.equal(budget.level,0);
+  budget.alarmWrite();
+  assert.equal(budget.reason,'writes');
+  assert.equal(budget.level,4);
+  assert.equal(new ReadBudget(storage).reason,'writes');
+  now+=86400000;
+  assert.equal(budget.level,0);
+  assert.equal(budget.reason,null);
+  budget.transactionSync(()=>budget.sql.exec('mark',90001));
+  assert.equal(new ReadBudget(storage).reason,'writes');
 } finally { Date.now=original; }
