@@ -127,7 +127,7 @@ el('clear-board')?.addEventListener('submit',async event=>{
     const response=await fetch('/admin/clear',{method:'POST',cache:'no-store',
       headers:{Authorization:'Bearer '+key.value.trim()}});
     if(!response.ok) {
-      result.textContent=response.status===403?'清除專用金鑰錯誤。':'目前無法清除，請確認白板額度。';
+      result.textContent=response.status===403?'管理員金鑰錯誤。':'目前無法清除，請確認白板額度。';
       return;
     }
     const data=await response.json();

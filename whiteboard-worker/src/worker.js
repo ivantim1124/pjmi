@@ -46,16 +46,10 @@ export default {
   fetch(request, env, ctx) {
     const url = new URL(request.url);
     if(url.pathname.startsWith('/tiles/')) return serveTile(request,env,ctx);
-    if (url.pathname === '/admin/robot-reset' || url.pathname === '/admin/usage' || url.pathname === '/admin/lock') {
+    if (url.pathname === '/admin/robot-reset' || url.pathname === '/admin/usage' || url.pathname === '/admin/lock' || url.pathname === '/admin/clear') {
       if (request.method !== 'POST' || !env.ROBOT_ADMIN_KEY ||
           request.headers.get('Authorization') !== 'Bearer ' + env.ROBOT_ADMIN_KEY)
         return new Response(null,{status:403});
-      return env.BOARD.get(env.BOARD.idFromName('public')).fetch(request);
-    }
-    if (url.pathname === '/admin/clear') {
-      if (request.method !== 'POST' || !env.CLEAR_KEY ||
-          request.headers.get('Authorization') !== 'Bearer ' + env.CLEAR_KEY)
-        return new Response(null, {status:403});
       return env.BOARD.get(env.BOARD.idFromName('public')).fetch(request);
     }
     if (url.pathname !== '/ws') return env.ASSETS.fetch(request);
