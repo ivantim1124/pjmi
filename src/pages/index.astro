@@ -4,6 +4,9 @@ import ViewCounter from '../components/ViewCounter.astro';
 import { siteConfig } from '../data/site';
 
 const icons = {
+  science: 'M3 18h4l4-12h10M13 11l6 8m0-8-6 8',
+  poll: 'M4 20h16M6 16V9m6 7V4m6 12v-5',
+  lab: 'M9 3h6M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
   pen: 'm4 20 4.5-1.1L20 7.4a2 2 0 0 0 0-2.8l-.6-.6a2 2 0 0 0-2.8 0L5.1 15.5 4 20Zm10.7-14.1 3.4 3.4',
   trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
   book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13',
@@ -21,6 +24,9 @@ const services = [
   { title: '小工具箱', desc: 'PDF 壓縮、計時碼錶、蕃茄鐘、字數統計、存證信函、收據與 QR Code。', href: siteConfig.toolsUrl, host: 'tools.pjmi.dpdns.org', icon: icons.toolbox },
   { title: '連結與訊息', desc: '常用連結、影片與文字備忘整理空間。', href: siteConfig.fileVaultUrl, host: 'file.pjmi.dpdns.org', icon: icons.link },
   { title: '共享白板', desc: '在同一張無限畫布上即時繪圖，可查看目前在線人數。', href: siteConfig.whiteboardUrl, host: 'whiteboard.pjmi.dpdns.org', icon: icons.pen },
+  { title: '數理公式', desc: '搜尋 60 個公式、反求未知數，探索函數圖形與單擺運動。', href: siteConfig.workspaceUrl + '/science', host: 'workspace.pjmi.dpdns.org/science', icon: icons.science },
+  { title: '即時投票與問卷', desc: '用房號或 QR Code 加入投票，投影即時統計並匯出 Excel。', href: siteConfig.workspaceUrl + '/poll', host: 'workspace.pjmi.dpdns.org/poll', icon: icons.poll },
+  { title: '數位實驗記錄簿', desc: '管理研究專案、保存實驗版本與附件，比較模型指標。', href: siteConfig.workspaceUrl + '/lab', host: 'workspace.pjmi.dpdns.org/lab', icon: icons.lab },
 ];
 ---
 <BaseLayout minimal>
