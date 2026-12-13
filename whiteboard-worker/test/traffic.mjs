@@ -24,3 +24,16 @@ const responses=await Promise.all(Array.from({length:10},(_,i)=>serveTile(
     {headers:{'X-Board-Visitor':String(i).repeat(32)}}),env,{waitUntil(){}})));
 assert.equal(calls,1);
 for(const response of responses) assert.deepEqual((await response.json()).strokes,[stroke]);
+
+const {packInk,unpackInk}=await import('../public/ink-codec.js');
+for(const kind of ['pen','erase','hatch']) {
+  const mark={...stroke,kind,points:Array.from({length:1200},(_,i)=>[-1e12+Math.PI*i,Math.sin(i)*100])};
+  const packed=packInk(mark);
+  const decoded=unpackInk(packed);
+  assert.equal(decoded.points.length,mark.points.length);
+  assert.ok(JSON.stringify(packed).length<JSON.stringify(mark).length);
+  for(const [i,point] of decoded.points.entries()) {
+    for(let axis=0;axis<2;axis++) assert.ok(Math.abs(point[axis]-mark.points[i][axis])<=1/2048);
+  }
+}
+assert.deepEqual(unpackInk(stroke),stroke);

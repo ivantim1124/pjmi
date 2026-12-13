@@ -1,3 +1,4 @@
+import { packInk, unpackInk } from '../public/ink-codec.js';
 import { Tiles, serveTile } from './tiles.js';
 import { ReadBudget } from './read-budget.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -252,6 +253,7 @@ export class Whiteboard extends DurableObject {
     state.ip=address(request.headers.get('CF-Connecting-IP')) || 'unknown';
     state.visitor=visitor;
     state.batch=new URL(request.url).searchParams.get('batch')==='1';
+    state.packed=new URL(request.url).searchParams.get('packed')==='1';
     for (const {state:other} of this.sessions.values()) {
       if (other.visitor===visitor) {
         send(server,{type:'duplicate'});
@@ -306,7 +308,7 @@ export class Whiteboard extends DurableObject {
       state.until=added?.until_ms ?? this.colors.exec('SELECT until_ms FROM turns WHERE visitor=?',state.visitor).one().until_ms;
       ws.serializeAttachment(state);
       this.sessions.set(ws,{state,budgets:new Map()});
-      send(ws,{type:'admitted',batch:true,remaining:state.until-now});
+      send(ws,{type:'admitted',batch:true,packedPreview:true,remaining:state.until-now});
       send(ws,{type:'quota',left:this.quota(state.ip)});
       send(ws,{type:'epoch',epoch:this.epoch});
       for(const [peer,session] of this.sessions)
@@ -326,9 +328,13 @@ export class Whiteboard extends DurableObject {
   }
 
   publish(sender, box, message) {
-    const body = JSON.stringify(message);
+    let body,compact;
     for (const [peer, session] of this.sessions) {
-      if (sender !== peer && overlaps(session.state.box, box)) send(peer, body);
+      if(sender===peer || !overlaps(session.state.box,box)) continue;
+      if(session.state.packed && message.type==='preview') {
+        compact??=JSON.stringify({type:'preview',stroke:packInk(message.stroke)});
+        send(peer,compact);
+      } else send(peer,body??=JSON.stringify(message));
     }
   }
 
@@ -380,7 +386,9 @@ export class Whiteboard extends DurableObject {
         send(ws,{type:'overview',marks:[],more:true});
         return;
       }
-      send(ws,{type:'overview',...this.history.overview(msg.after,miniature,this.meter.level>=1)});
+      const page=this.history.overview(msg.after,miniature,this.meter.level>=1);
+      if(msg.packed===true) page.marks=page.marks.map(packInk);
+      send(ws,{type:'overview',...page});
       return;
     }
     if (msg.type==='quota') {
@@ -446,6 +454,11 @@ export class Whiteboard extends DurableObject {
     if(msg.type==='commit') return this.commitGroup(ws,state,budgets,msg,[msg.stroke]);
     const id = validId(msg.stroke?.id) ? msg.stroke.id : undefined;
     if(!consume(budgets,'preview') || (msg.epoch ?? 1)!==this.epoch) return;
+    if(msg.stroke?.deltas!==undefined) {
+      const d=msg.stroke.deltas;
+      if(!Array.isArray(d) || d.length%2 || d.length>2400 || !d.every(Number.isSafeInteger)) return;
+      msg.stroke=unpackInk(msg.stroke);
+    }
     const parsed=this.authorize(state,msg,msg.stroke);
     if(!parsed) return;
     const { stroke, box } = parsed;
@@ -559,7 +572,7 @@ export class Whiteboard extends DurableObject {
         state.after=null;
         state.cached=null;
         const lod=[1,2].includes(msg.lod)?msg.lod:0;
-        const local=this.tiles.manifest(state.box,state.through,lod);
+        const local=this.tiles.manifest(state.box,state.through,lod,msg.packed===true);
         const epoch=this.epoch;
         ws.serializeAttachment(state);
         const tiles=await this.tiles.describe(local,this.ctx.id.toString(),epoch);

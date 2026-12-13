@@ -1,3 +1,4 @@
+import { packInk } from '../public/ink-codec.js';
 import { detail } from './detail.js';
 import { overlaps } from './history.js';
 
@@ -11,20 +12,20 @@ export class Tiles {
     this.bytes=0;
   }
 
-  manifest(box,through,lod=0) {
+  manifest(box,through,lod=0,packed=false) {
     if(!through) return [];
     let size=1024;
     while(Math.max(box[2]-box[0],box[3]-box[1])>size*2) size*=2;
     const ids=[];
     for(let x=Math.floor(box[0]/size); x<=Math.floor(box[2]/size); x++) {
       for(let y=Math.floor(box[1]/size); y<=Math.floor(box[3]/size); y++) {
-        const key=[lod,size,x,y].join('/');
+        const key=(packed?'p/':'')+[lod,size,x,y].join('/');
         let id=this.current.get(key);
         if(!id) {
           id=crypto.randomUUID();
           const bounds=[x*size,y*size,(x+1)*size,(y+1)*size];
           this.current.set(key,id);
-          this.versions.set(id,{key,lod,box:bounds,through,cursors:new Set([0])});
+          this.versions.set(id,{key,lod,packed,box:bounds,through,cursors:new Set([0])});
           if(this.versions.size>512) {
             const [old,tile]=this.versions.entries().next().value;
             this.versions.delete(old);
@@ -67,7 +68,8 @@ export class Tiles {
       if(meter.level>=4) return null;
       const page=history.page(tile.box,next,tile.through,null);
       for(const stroke of page.strokes) {
-        const item=JSON.stringify(detail(stroke,tile.lod));
+        const view=detail(stroke,tile.lod);
+        const item=JSON.stringify(tile.packed?packInk(view):view);
         length+=item.length;
         strokes.push(item);
       }

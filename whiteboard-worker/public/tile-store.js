@@ -1,6 +1,7 @@
 // Disposable snapshots live separately from the durable pending-stroke outbox.
 // Limit both entry count and payload. A blocked/private database is a miss.
-const MAX_CHARS=512*1024;
+export const MAX_CHARS=6*1024*1024;
+const BUDGET=24*1024*1024;
 const MAX_ITEMS=24;
 let connection;
 function open() {
@@ -32,21 +33,36 @@ export async function readTile(key) {
 }
 
 export async function saveTile(key,through,parts) {
-  if(parts.reduce((n,p)=>n+p.length,0)>MAX_CHARS) return;
+  const chars=parts.reduce((n,p)=>n+p.length,0);
+  if(chars>MAX_CHARS) return;
   const db=await open();
   if(!db) return;
   try {
     const store=db.transaction('tiles','readwrite').objectStore('tiles');
-    const check=store.get(key);
-    check.onsuccess=()=>{
-      if(check.result?.through>=through) return;
-      store.put({through,parts,time:Date.now()},key);
-      const count=store.count();
-      count.onsuccess=()=>{
-        if(count.result<=MAX_ITEMS) return;
-        const oldest=store.index('age').openKeyCursor();
-        oldest.onsuccess=()=>{ if(oldest.result) store.delete(oldest.result.primaryKey); };
-      };
+    // Existing index supports compound array keys. Inspect keys only so an
+    // eviction never deserializes every other large snapshot on the main thread.
+    const cursor=store.index('age').openKeyCursor();
+    const entries=[];
+    let bytes=chars*2+512;
+    cursor.onsuccess=()=>{
+      const row=cursor.result;
+      if(row) {
+        const meta=Array.isArray(row.key)?row.key:[row.key,1049088,0];
+        if(row.primaryKey===key) {
+          if(meta[2]>=through) return;
+        } else {
+          entries.push([row.primaryKey,meta[1]]);
+          bytes+=meta[1];
+        }
+        row.continue();
+        return;
+      }
+      while(entries.length>=MAX_ITEMS || bytes>BUDGET) {
+        const [old,size]=entries.shift();
+        store.delete(old);
+        bytes-=size;
+      }
+      store.put({through,parts,time:[Date.now(),chars*2+512,through]},key);
     };
   } catch { /* Quota and private-mode failures must never block drawing. */ }
 }

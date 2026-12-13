@@ -1,4 +1,5 @@
-import { readTile, saveTile, clearTiles } from './tile-store.js';
+import { packInk, unpackInk } from './ink-codec.js';
+import { readTile, saveTile, clearTiles, MAX_CHARS } from './tile-store.js';
 import { boundsOf, overlaps } from './render-core.js';
 const WORLD_LIMIT = 1e12;
 const MAX_QUEUED = 2048;
@@ -47,13 +48,13 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
   }
   function loadMap() {
     mapLoading=true;
-    send({type:'overview',after:mapSeq,epoch});
+    send({type:'overview',after:mapSeq,epoch,packed:true});
   }
   function appendMap(mark) {
     if (mark.seq<=mapSeq) return;
-    onMapInk(mark);
+    onMapInk(unpackInk(mark));
     // Save only a contiguous prefix: budget protection may skip old marks.
-    if(mapSize<=524288) {
+    if(mapSize<=MAX_CHARS) {
       if(mark.seq!==mapSeq+1) mapSize=Infinity;
       else {
         const part=JSON.stringify(mark);
@@ -61,7 +62,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         if(!mapParts.length || mapParts.at(-1).length>=48) mapParts.push([]);
         mapParts.at(-1).push(part);
       }
-      if(mapSize>524288) mapParts=[];
+      if(mapSize>MAX_CHARS) mapParts=[];
     }
     mapSeq=mark.seq;
   }
@@ -76,7 +77,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
   let reconnectTimer, viewTimer, pageTimer, commitTimer, pingTimer, remoteTimer;
   let retry = 0, waitingId = null, busyDelay = 300, parked = false;
 
-  let batching=false, single=false;
+  let batching=false, single=false, packedPreview=false;
   let locationTimer;
   function locate() {
     if (locationTimer) return;
@@ -221,13 +222,18 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
           for(const stroke of strokes) {
             if(seen.has(stroke.seq)) continue;
             seen.add(stroke.seq);
-            if(overlaps(boundsOf(stroke),area)) fresh.push(stroke);
+            const decoded=unpackInk(stroke);
+            if(overlaps(boundsOf(decoded),area)) fresh.push(decoded);
           }
           if(fresh.length) addStrokes(fresh);
         }
         for(const part of parts) {
           size+=part.length;
           paint(JSON.parse(part));
+          if(part.length>65536) {
+            await new Promise(resolve=>setTimeout(resolve,0));
+            if(signal.aborted) return;
+          }
         }
         if(saved && saved.through===through) continue;
         let after=saved?.through || 0;
@@ -256,15 +262,15 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
             }
           }
           paint(page.strokes);
-          if(name && page.strokes.length && size<=524288) {
+          if(name && page.strokes.length && size<=MAX_CHARS) {
             const part=JSON.stringify(page.strokes);
             size+=part.length;
-            if(size<=524288) parts.push(part);
+            if(size<=MAX_CHARS) parts.push(part);
           }
           after=page.after;
           if(after!==null) await new Promise(resolve=>setTimeout(resolve,16));
         } while(after!==null && !signal.aborted);
-        if(name && !signal.aborted && size<=524288) saveTile(name,through,parts);
+        if(name && !signal.aborted && size<=MAX_CHARS) saveTile(name,through,parts);
       }
     }
     try {
@@ -294,7 +300,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     const reuse = !force && complete===request && subscribedLod===lod ? complete : null;
     subscribedLod=lod;
     complete=null;
-    send({ type: 'view', request: ++request, box: subscription, reuse, lod, tiles:Date.now()>=fallbackUntil });
+    send({ type: 'view', request: ++request, box: subscription, reuse, lod, packed:true, tiles:Date.now()>=fallbackUntil });
   }
 
   function nextPage(after, delay) {
@@ -349,6 +355,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         break;
       case 'admitted':
         batching=data.batch===true;
+        packedPreview=data.packedPreview===true;
         admitted=true;
         connection='online';
         onSeat(data);
@@ -359,7 +366,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       case 'overview':
         for (const mark of data.marks) appendMap(mark);
         if(data.limited) { notice='節省讀取中，全局地圖僅顯示快取與新筆跡'; status(); }
-        if(mapParts.length && mapSeq>savedSeq && (!data.more || mapSeq-savedSeq>=384)) {
+        if(mapParts.length && mapSeq>savedSeq && (!data.more || mapSeq-savedSeq>=1536)) {
           saveTile('map/'+epoch,mapSeq,mapParts.map(items=>'['+items.join(',')+']'));
           savedSeq=mapSeq;
         }
@@ -424,7 +431,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
         else complete=request;
         break;
       case 'preview':
-        rememberRemote(data.stroke);
+        rememberRemote(unpackInk(data.stroke));
         break;
       case 'commit':
         addStrokes([data.stroke]);
@@ -535,7 +542,7 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
     if (!socket) return reconnect(true);
     if (socket.readyState === WebSocket.CONNECTING) return;
     probe(socket);
-    subscribe(true);
+    subscribe(complete!==request);
   }
   window.addEventListener('online', revalidate);
   window.addEventListener('offline', () => {
@@ -600,7 +607,9 @@ export function connectBoard({ visitor, onSeat, onRobotError, onMapInk, onQuota,
       return false;
     },
     preview(stroke,job) {
-      if (socket?.bufferedAmount < 65536) send({ type: 'preview', job, epoch, stroke });
+      // The local preview is already drawn. Always send the final commit.
+      if(online===1 || !admitted || socket?.bufferedAmount>=65536) return;
+      send({type:'preview',job,epoch,stroke:packedPreview?packInk(stroke):stroke});
     },
     cancel(id) { send({ type: 'cancel', id }); },
     commit(stroke,job) {
