@@ -8,7 +8,7 @@
   <title>共享白板｜PJMI 鎮高機研</title>
   <link rel="icon" href="/board-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/board.css">
-  <script type="module" src="/board.js?v=robot4"></script>
+  <script type="module" src="/board.js?v=robot5"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -95,7 +95,8 @@
       <h2>繪畫機器人</h2>
       <p>原始檔在本機處理，產生的筆畫會公開同步。每天台灣時間 08:00 清空白板。</p>
       <input id="photo" type="file" accept="image/png,image/jpeg,image/webp" aria-label="選擇 PNG、JPEG 或 WebP 圖片">
-      <p>先勾勒輪廓，再依原圖取色，用斜線分區上色。</p>
+      <label>繪製模式 <select id="robot-mode"><option value="outline" selected>線稿（省用量）</option><option value="fill">線稿＋塗色</option></select></label>
+      <p id="mode-help">只畫輪廓，省去填色筆跡。切換預覽不扣次數。</p>
       <p id="quota" role="status"></p>
       <canvas id="sample" width="640" height="360"></canvas>
       <label>繪圖大小 <select id="scale"><option value=".3">小</option><option value=".55" selected>中</option><option value=".8">大</option></select></label>

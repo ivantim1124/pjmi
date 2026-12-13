@@ -550,15 +550,28 @@ window.addEventListener('pagehide',stopRobot);
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !job.hidden) stopRobot();
 });
+const mode=byId('robot-mode');
+mode.onchange=()=>{
+  byId('mode-help').textContent=mode.value==='outline'
+    ? '只畫輪廓，省去填色筆跡。切換預覽不扣次數。'
+    : '先畫輪廓，再依原圖取色，用斜線分區上色。切換預覽不扣次數。';
+  trace();
+};
 function trace() {
   if (!source) return;
   tracer?.terminate();
   place.disabled = true;
-  estimate.textContent = '正在取色…';
-  tracer = new Worker('./trace-worker.js?v=20261213-resize2');
-  tracer.onerror = () => { estimate.textContent = '無法取色，請重新選圖。'; };
-  tracer.onmessage = ({data}) => {
-    tracer.terminate();
+  paths=[];
+  sampleCtx.clearRect(0,0,sample.width,sample.height);
+  estimate.textContent = mode.value==='outline'?'正在勾勒輪廓…':'正在取色與填色…';
+  const worker=tracer=new Worker('./trace-worker.js?v=outline1');
+  worker.onerror = () => {
+    if(worker===tracer) estimate.textContent='無法產生預覽，請重新選圖。';
+    worker.terminate();
+  };
+  worker.onmessage = ({data}) => {
+    if(worker!==tracer) return;
+    worker.terminate();
     paths = data;
     const {w,h,resized} = source;
     sample.width=w;
@@ -567,14 +580,15 @@ function trace() {
     sample.style.objectFit='contain';
     for(const line of paths) drawStroke(sampleCtx,line,{x:0,y:0});
     place.disabled = !paths.length;
-    estimate.textContent = paths.length ? (resized?'已等比例縮小至 '+w+' × '+h+' px。':'')+paths.length+' 筆，約 '+Math.ceil(paths.length*.10)+' 秒。停止後保留已畫的部分。' : '圖像完全透明，請換圖。';
+    estimate.textContent = paths.length ? (resized?'已等比例縮小至 '+w+' × '+h+' px。':'')+paths.length+' 筆，約 '+Math.ceil(paths.length*.10)+' 秒。停止後保留已畫的部分。' : '找不到清楚的圖案，請換圖或切換模式。';
   };
-  tracer.postMessage(source,[source.pixels.buffer]);
+  worker.postMessage({...source,mode:mode.value});
 }
 
 photo.onchange = async () => {
   const id = ++selection, file = photo.files[0];
   tracer?.terminate();
+  tracer=null;
   source = null;
   paths=[];
   place.disabled = true;
