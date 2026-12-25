@@ -69,6 +69,7 @@ const toolChips = chipIds.map((id) => ({
 
 export const services = {
   competitions: svc({ id: 'competitions', title: '比賽專區', desc: '近期科技競賽、科展與活動時程，支援狀態篩選。', href: siteConfig.competitionBoardUrl, host: 'competitions.pjmi.dpdns.org', icon: 'trophy', keywords: '比賽 競賽 科展 活動 時程 截止' }),
+  physics: svc({ id: 'physics', title: '物理複習室', desc: '圓周運動模擬、公式整理、逐步解題與隨堂練習。', href: 'https://physics.pjmi.dpdns.org/', host: 'physics.pjmi.dpdns.org', icon: 'science', keywords: '物理 圓周運動 簡諧運動 向心力 解題 公式 模擬 physics' }),
   vocabulary: svc({ id: 'vocabulary', title: '單字練習', desc: '依段考、課本與雜誌範圍出題，支援拼字、選擇與發音預習。', href: siteConfig.vocabularyPracticeUrl, host: 'englishword.pjmi.dpdns.org', icon: 'book', keywords: '英文 單字 背誦 段考 拼字 發音 vocabulary' }),
   school: svc({ id: 'school', title: '成績計算室', desc: '段考學分加權平均試算，與第三次段考及格目標分數推算。', href: siteConfig.schoolUrl, host: 'school.pjmi.dpdns.org', icon: 'chart', keywords: '成績 學分 加權 平均 及格 段考 計算' }),
   seating: svc({ id: 'seating', title: '座位安排', desc: '班級名單匯入、隨機排位、指定空位與 A4 座位表及名條列印。', href: siteConfig.seatingPlannerUrl, host: 'seating.pjmi.dpdns.org', icon: 'seats', keywords: '座位 排位 名單 名條 班級 列印 seating' }),
@@ -85,7 +86,7 @@ export const quickAccess: Service[] = [services.competitions, services.vocabular
 
 /** 依用途分組；每個站台只出現在一組。 */
 export const serviceGroups: ServiceGroup[] = [
-  { id: 'study', title: '學習', note: '背單字、算成績、查公式', items: [services.vocabulary, services.school, services.science] },
+  { id: 'study', title: '學習', note: '背單字、算成績、查公式', items: [services.vocabulary, services.school, services.physics, services.science] },
   { id: 'class', title: '班級', note: '排座位、收意見', items: [services.seating, services.poll] },
   { id: 'tools', title: '工具', note: '處理文件、整理連結、一起畫', items: [services.tools, services.files, services.whiteboard] },
   { id: 'contest', title: '賽事與研究', note: '追蹤比賽、記錄實驗', items: [services.competitions, services.lab] },
